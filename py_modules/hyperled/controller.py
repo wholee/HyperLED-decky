@@ -28,6 +28,7 @@ from .constants import (
     DEFAULT_JSONSERVER_PORT,
     HYPERHDR_APPIMAGE_FILENAME,
 )
+from .diagnostics import DiagnosticsBackupMixin
 from .hyperhdr_rpc import HyperhdrRpcMixin
 from .led_setup import LedSetupMixin
 from .network_db import HyperhdrDatabaseMixin
@@ -46,6 +47,7 @@ class HyperledController(
     ProfileWatcherMixin,
     ConfigDockMixin,
     ProcessBridgeMixin,
+    DiagnosticsBackupMixin,
     WebTrayMixin,
 ):
     """Platform-agnostic HyperLED daemon controller driven by a ``RuntimeHost``."""
@@ -602,6 +604,14 @@ def build_standalone_arg_parser() -> argparse.ArgumentParser:
         default="desktop",
         help="Runtime platform mode (default: desktop).",
     )
+    parser.add_argument(
+        "--export-debug",
+        nargs="?",
+        const="-",
+        default=None,
+        metavar="PATH",
+        help="Export a redacted diagnostic bundle JSON to PATH (or stdout if omitted) and exit.",
+    )
     return parser
 
 
@@ -618,6 +628,16 @@ def main_cli(
         runtime_dir=args.runtime_dir,
         platform_mode=args.platform_mode,
     )
+    if args.export_debug is not None:
+        ctrl = controller_cls(host=host)
+        res = asyncio.run(ctrl.export_debug_bundle())
+        out_json = json.dumps(res["bundle"], indent=2) + "\n"
+        if args.export_debug == "-":
+            print(out_json, end="")
+        else:
+            Path(args.export_debug).write_text(out_json, encoding="utf-8")
+            print(f"Wrote redacted debug bundle to {args.export_debug}")
+        return 0
     is_desktop_fallback = bool(args.standalone_desktop and not args.standalone)
     return asyncio.run(
         run_standalone(

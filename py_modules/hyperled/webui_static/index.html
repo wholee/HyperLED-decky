@@ -30,7 +30,7 @@
       <div class="topbar-brand">
         <span id="hdr-dot" class="status-dot"></span>
         <div>
-          <div class="brand-title">HyperLED <span id="app-version" class="version-pill">v2.3.1</span></div>
+          <div class="brand-title">HyperLED <span id="app-version" class="version-pill">v2.4.0</span></div>
           <div id="telemetry-line" class="telemetry-line">Connecting...</div>
         </div>
       </div>
@@ -454,6 +454,19 @@
 
         <div class="save-bar">
           <button id="btn-save-settings" type="button" class="btn btn-primary btn-block">Save Plugin Settings</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Backup, Restore &amp; Diagnostics</h2>
+        <p class="hint">
+          Export a portable JSON backup of <code>settings.json</code> and all saved profiles to migrate between Decky and Linux Desktop, or download a redacted diagnostic bundle for bug reports (secrets, PINs, and cookies are automatically stripped).
+        </p>
+        <div class="action-row">
+          <button id="btn-export-backup" type="button" class="btn">Export Settings &amp; Profiles</button>
+          <button id="btn-import-backup" type="button" class="btn">Restore Backup (.json)</button>
+          <button id="btn-export-debug" type="button" class="btn">Export Debug Bundle</button>
+          <input id="input-import-backup" type="file" accept=".json,application/json" class="hidden" />
         </div>
       </section>
     </main>

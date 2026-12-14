@@ -1494,6 +1494,47 @@
         showBanner(e.message, "error");
       }
     });
+
+    $("btn-export-debug")?.addEventListener("click", () => {
+      window.location.href = "/api/export/debug";
+      showBanner("Downloading redacted debug bundle...", "ok");
+    });
+
+    $("btn-export-backup")?.addEventListener("click", () => {
+      window.location.href = "/api/export/backup";
+      showBanner("Downloading settings & profiles backup...", "ok");
+    });
+
+    $("btn-import-backup")?.addEventListener("click", () => {
+      $("input-import-backup")?.click();
+    });
+
+    $("input-import-backup")?.addEventListener("change", async (e) => {
+      const file = e.target?.files?.[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const payload = JSON.parse(text);
+        const resp = await fetch("/api/import/backup", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data.ok) {
+          throw new Error(data.error || "Restore failed");
+        }
+        showBanner(
+          `Restored settings and ${data.imported_profiles || 0} profile(s) from backup.`,
+          "ok"
+        );
+        await Promise.all([loadSettingsTab(), loadProfileListAndCurrent("default")]);
+      } catch (err) {
+        showBanner(`Backup restore failed: ${err.message || err}`, "err");
+      } finally {
+        e.target.value = "";
+      }
+    });
   }
 
   async function bootAuthenticatedApp(version) {

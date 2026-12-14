@@ -96,6 +96,9 @@ _WEB_RPC_ALLOWLIST = frozenset(
         "sample_live_video_frame",
         "stop_live_video_stream",
         "get_hyperhdr_webui_info",
+        "export_debug_bundle",
+        "export_backup_bundle",
+        "import_backup_bundle",
     }
 )
 
@@ -462,6 +465,55 @@ class WebTrayMixin:
                     pass
                 finally:
                     self._web_sse_queues.discard(q)
+                return
+
+            # 3b. Authenticated Export & Backup endpoints
+            if method == "GET" and path == "/api/export/debug":
+                if not is_authed:
+                    await self._send_http_response(
+                        writer, "401 Unauthorized", b'{"ok":false,"error":"Unauthorized"}'
+                    )
+                    return
+                res = await self.export_debug_bundle()
+                fname = f"hyperled-debug-v{self.host.version}.json"
+                await self._send_http_response(
+                    writer,
+                    "200 OK",
+                    (json.dumps(res["bundle"], indent=2) + "\n").encode("utf-8"),
+                    extra_headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+                )
+                return
+
+            if method == "GET" and path == "/api/export/backup":
+                if not is_authed:
+                    await self._send_http_response(
+                        writer, "401 Unauthorized", b'{"ok":false,"error":"Unauthorized"}'
+                    )
+                    return
+                res = await self.export_backup_bundle()
+                fname = f"hyperled-backup-v{self.host.version}.json"
+                await self._send_http_response(
+                    writer,
+                    "200 OK",
+                    (json.dumps(res["backup"], indent=2) + "\n").encode("utf-8"),
+                    extra_headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+                )
+                return
+
+            if method == "POST" and path == "/api/import/backup":
+                if not is_authed:
+                    await self._send_http_response(
+                        writer, "401 Unauthorized", b'{"ok":false,"error":"Unauthorized"}'
+                    )
+                    return
+                payload = json.loads(body_bytes.decode("utf-8") or "{}")
+                res = await self.import_backup_bundle(payload)
+                status_line = "200 OK" if res.get("ok") else "400 Bad Request"
+                await self._send_http_response(
+                    writer,
+                    status_line,
+                    json.dumps(res).encode("utf-8"),
+                )
                 return
 
             # 4. Authenticated JSON-RPC bridge (/api/rpc)

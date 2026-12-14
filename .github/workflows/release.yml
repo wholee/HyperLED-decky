@@ -119,6 +119,7 @@ jobs:
             "${PLUGIN_NAME}/py_modules/hyperled/config.py"
             "${PLUGIN_NAME}/py_modules/hyperled/controller.py"
             "${PLUGIN_NAME}/py_modules/hyperled/decky_shim.py"
+            "${PLUGIN_NAME}/py_modules/hyperled/diagnostics.py"
             "${PLUGIN_NAME}/py_modules/hyperled/hardware.py"
             "${PLUGIN_NAME}/py_modules/hyperled/hyperhdr_rpc.py"
             "${PLUGIN_NAME}/py_modules/hyperled/led_setup.py"
