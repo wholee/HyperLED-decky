@@ -94,21 +94,27 @@ export function DropdownSelectOverlay({
 }) {
   const listRef = useRef<HTMLDivElement | null>(null);
 
-  // Delay initial focus slightly so Steam's gamepad navigation tree finishes
-  // registering the newly mounted Focusable rows before we focus & scroll.
+  // Defer initial focus to the next animation frame so Steam's gamepad navigation
+  // tree finishes registering the newly mounted Focusable rows before focusing.
   useEffect(() => {
-    const t = setTimeout(() => {
-      const listEl = listRef.current;
-      if (!listEl) return;
-      const targetBtn =
-        listEl.querySelector<HTMLButtonElement>('button[data-selected="true"]') ??
-        listEl.querySelector<HTMLButtonElement>("button");
-      if (targetBtn) {
-        targetBtn.focus();
-        targetBtn.scrollIntoView({ block: "nearest" });
-      }
-    }, 25);
-    return () => clearTimeout(t);
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        const listEl = listRef.current;
+        if (!listEl) return;
+        const targetBtn =
+          listEl.querySelector<HTMLButtonElement>('button[data-selected="true"]') ??
+          listEl.querySelector<HTMLButtonElement>("button");
+        if (targetBtn) {
+          targetBtn.focus();
+          targetBtn.scrollIntoView({ block: "nearest" });
+        }
+      });
+    });
+    return () => {
+      cancelAnimationFrame(raf1);
+      if (raf2) cancelAnimationFrame(raf2);
+    };
   }, []);
 
   return (
@@ -276,21 +282,27 @@ export function ColorMatrixOverlay({
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const footerRef = useRef<HTMLDivElement | null>(null);
 
-  // Move gamepad focus into the overlay once mounted if focus stayed behind on
-  // the underlying settings tab.
+  // Move gamepad focus into the overlay on the next animation frame if focus
+  // stayed behind on the underlying settings tab.
   useEffect(() => {
-    const t = setTimeout(() => {
-      const cardEl = cardRef.current;
-      const doc = cardEl?.ownerDocument;
-      if (!cardEl || !doc) return;
-      if (!cardEl.contains(doc.activeElement)) {
-        const firstTarget =
-          cardEl.querySelector<HTMLElement>("input") ??
-          footerRef.current?.querySelector<HTMLElement>("button");
-        firstTarget?.focus();
-      }
-    }, 25);
-    return () => clearTimeout(t);
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        const cardEl = cardRef.current;
+        const doc = cardEl?.ownerDocument;
+        if (!cardEl || !doc) return;
+        if (!cardEl.contains(doc.activeElement)) {
+          const firstTarget =
+            cardEl.querySelector<HTMLElement>("input") ??
+            footerRef.current?.querySelector<HTMLElement>("button");
+          firstTarget?.focus();
+        }
+      });
+    });
+    return () => {
+      cancelAnimationFrame(raf1);
+      if (raf2) cancelAnimationFrame(raf2);
+    };
   }, []);
 
   const handleMatrixChange = (next: ColorMatrixValues) => {

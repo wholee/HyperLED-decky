@@ -38,41 +38,41 @@
   },
   "bridge": {
     "repo": "wholee/HyperLED-bridge",
-    "version": "v2.1.1",
+    "version": "v2.2.0",
     "artifacts": {
       "x86_64": {
         "full": {
           "filename": "hyperled-bridge-linux-x86_64",
-          "sha256": "06e5937c47b4c7249cb32ed2cdb329c2413342c42188447d6866fea6729a0810"
+          "sha256": "4a054b62a8fb5e48674af43456dcd31df04955aa8e39dd87d9f648985ceaf57e"
         },
         "kms": {
           "filename": "hyperled-bridge-kms-linux-x86_64",
-          "sha256": "308123ed92f322827a9f04f7dd4d16c723db15fad02986d9e9888989ee3d9777"
+          "sha256": "1720c35851990b971bf21adfd3fdcaa58c9b2568de68e99450f5a3faa7d7b186"
         }
       },
       "aarch64": {
         "full": {
           "filename": "hyperled-bridge-linux-aarch64",
-          "sha256": "50205420bf1a4e6e2481155c86edbdfc2745509c4c93de71ecbee1014e1bb4c4"
+          "sha256": "895a3bd8a5edee66683c866393a859509d6bc1b0659184a025fcc7b448856cfe"
         },
         "kms": {
           "filename": "hyperled-bridge-kms-linux-aarch64",
-          "sha256": "b76101543312fedb25e26cd2944d5d8b450e4fd9d97616eb8c24fae19ddefb05"
+          "sha256": "77459cfd1fe49ef6e01e2bfa999d8912f82e32bab67ebd48d9352364de3155e3"
         }
       }
     }
   },
   "core": {
     "repo": "wholee/HyperLED-core",
-    "version": "v2.6.0",
+    "version": "v2.7.0",
     "artifacts": {
       "python": {
-        "filename": "hyperled-core-python-2.6.0.tar.gz",
-        "sha256": "7a50620d7c9fbe69e2ef156bf9a1e84cbc8d008d496d2b6e0a288a89052517ed"
+        "filename": "hyperled-core-python-2.7.0.tar.gz",
+        "sha256": "e32a64fd7c308f489b490e415963e7b9182c947e6eac2acee2c7a719bff9eef1"
       },
       "ui": {
-        "filename": "hyperled-ui-2.6.0.tar.gz",
-        "sha256": "52e9da4db653810c72b79457108a80369e86d62b7b88e4bcd253d0e21630ecde"
+        "filename": "hyperled-ui-2.7.0.tar.gz",
+        "sha256": "766d7da78aa5ca70b76af1e3326b3474aafcac91874a3e2bae35c1bdd3ebcbe9"
       }
     }
   }

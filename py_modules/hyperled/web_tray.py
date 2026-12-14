@@ -167,8 +167,14 @@ class WebTrayMixin:
         """Bind the Local Web UI HTTP server to ``127.0.0.1`` or ``0.0.0.0`` (when LAN access is enabled)."""
         await self._stop_local_web_server()
         preferred_port = int(self.config.get("web_ui_port", 8095) or 8095)
-        lan_enabled = bool(self.config.get("web_ui_lan_access", False))
-        bind_host = "0.0.0.0" if lan_enabled else "127.0.0.1"
+        env_host = os.environ.get("HYPERLED_WEB_HOST", "").strip()
+        is_appliance = getattr(self.host, "platform_mode", "desktop") == "batocera"
+        lan_enabled = bool(
+            self.config.get("web_ui_lan_access", False)
+            or is_appliance
+            or env_host in ("0.0.0.0", "::")
+        )
+        bind_host = env_host or ("0.0.0.0" if lan_enabled else "127.0.0.1")
         try:
             self._write_local_pin_file()
         except Exception as e:
@@ -461,6 +467,48 @@ class WebTrayMixin:
                     b"",
                     content_type="text/plain; charset=utf-8",
                     extra_headers=[("Set-Cookie", cookie_val), ("Location", location_target)],
+                )
+                return
+
+            # 2b. Localhost-only appliance event hook (Batocera / Recalbox ES hooks / LibreELEC Kodi)
+            if method == "POST" and path in ("/api/batocera_event", "/api/appliance_event"):
+                if peer_ip not in ("127.0.0.1", "::1", "::ffff:127.0.0.1"):
+                    await self._send_http_response(
+                        writer, "403 Forbidden", b'{"ok":false,"error":"Loopback only"}'
+                    )
+                    return
+                try:
+                    ev_payload = json.loads(body_bytes.decode("utf-8") or "{}")
+                    if not isinstance(ev_payload, dict):
+                        ev_payload = {}
+                except Exception:
+                    ev_payload = {}
+                event_name = str(ev_payload.get("event") or "").strip().lower()
+                system_name = str(ev_payload.get("system") or "").strip()
+                rom_name = str(ev_payload.get("rom") or ev_payload.get("romname") or "").strip()
+                applied_id = "default"
+                applied_scope = "global"
+                if event_name in ("game-start", "gamestart", "media-start") and system_name:
+                    applied_id, applied_scope = self.profiles_service.resolve_batocera_profile(
+                        system_name, rom_name
+                    )
+                elif event_name in ("game-end", "gameend", "media-stop", "screensaver-start"):
+                    applied_id, applied_scope = "default", "global"
+                try:
+                    await self.apply_game_profile(applied_id)
+                except Exception as e:
+                    self.host.logger.debug(f"[HyperLED] Appliance event profile apply skipped: {e}")
+                await self._send_http_response(
+                    writer,
+                    "200 OK",
+                    json.dumps(
+                        {
+                            "ok": True,
+                            "event": event_name,
+                            "applied_profile": applied_id,
+                            "scope": applied_scope,
+                        }
+                    ).encode("utf-8"),
                 )
                 return
 

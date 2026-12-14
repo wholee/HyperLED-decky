@@ -36,7 +36,14 @@ from .processes import ProcessBridgeMixin
 from .profile_watcher import ProfileWatcherMixin
 from .profiles import ProfilesMixin
 from .runtime import ALLOWED_PLATFORM_MODES, RuntimeHost
-from .services import DiagnosticsService, HardwareService
+from .services import (
+    BridgeService,
+    DiagnosticsService,
+    HardwareService,
+    ProfilesService,
+    RpcService,
+    WebTrayService,
+)
 from .web_tray import WebTrayMixin
 
 
@@ -169,6 +176,21 @@ class HyperledController(
             chown_path=self._chown_to_user,
         )
         self._init_web_tray_state()
+        self.rpc_service = RpcService(
+            get_host=lambda: str(self.config.get("host", "127.0.0.1") or "127.0.0.1"),
+            get_port=lambda: int(self.config.get("json_rpc_port", DEFAULT_JSONSERVER_PORT) or DEFAULT_JSONSERVER_PORT),
+            get_secret=lambda: self._rpc_secret,
+            logger=self.host.logger,
+        )
+        self.profiles_service = ProfilesService(
+            games_dir=self.games_dir,
+            chown_fn=self._chown_to_user,
+        )
+        self.bridge_service = BridgeService(
+            bridge_path=self.bridge,
+            platform_mode=self.host.platform_mode,
+        )
+        self.web_tray_service = WebTrayService(auth=self._web_auth)
         self._init_profile_watcher_state()
         self._init_video_tap_state()
 
@@ -621,6 +643,11 @@ def build_standalone_arg_parser() -> argparse.ArgumentParser:
         help="Runtime platform mode (default: desktop).",
     )
     parser.add_argument(
+        "--web-host",
+        default=None,
+        help="Override Local Web UI bind host (e.g. 0.0.0.0 for LAN/appliance access or 127.0.0.1).",
+    )
+    parser.add_argument(
         "--export-debug",
         nargs="?",
         const="-",
@@ -644,6 +671,8 @@ def main_cli(
         runtime_dir=args.runtime_dir,
         platform_mode=args.platform_mode,
     )
+    if args.web_host:
+        os.environ["HYPERLED_WEB_HOST"] = str(args.web_host).strip()
     if args.export_debug is not None:
         ctrl = controller_cls(host=host)
         res = asyncio.run(ctrl.export_debug_bundle())

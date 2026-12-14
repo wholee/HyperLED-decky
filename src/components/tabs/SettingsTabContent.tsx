@@ -409,13 +409,13 @@ export function SettingsTabContent({
       } catch {
         // Ignore if side menus are already closed
       }
-      setTimeout(() => {
+      requestAnimationFrame(() => {
         try {
           Navigation.NavigateToExternalWeb(targetUrl);
         } catch {
           window.open(targetUrl, "_blank");
         }
-      }, 50);
+      });
     } catch (e: unknown) {
       setStatusBanner({
         text: `Failed opening Local Web UI: ${getErrorMessage(e)}`,
