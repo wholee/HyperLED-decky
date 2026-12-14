@@ -480,7 +480,7 @@ class WebTrayMixin:
                     writer,
                     "200 OK",
                     (json.dumps(res["bundle"], indent=2) + "\n").encode("utf-8"),
-                    extra_headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+                    extra_headers=[("Content-Disposition", f'attachment; filename="{fname}"')],
                 )
                 return
 
@@ -496,7 +496,7 @@ class WebTrayMixin:
                     writer,
                     "200 OK",
                     (json.dumps(res["backup"], indent=2) + "\n").encode("utf-8"),
-                    extra_headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+                    extra_headers=[("Content-Disposition", f'attachment; filename="{fname}"')],
                 )
                 return
 
