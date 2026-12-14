@@ -51,7 +51,7 @@ DEFAULT_CONFIG = {
 }
 
 # Self-updater polling cadence, HTTP timeouts, and safety caps.
-DEFAULT_GITHUB_REPO = "wholee/HyperLED"
+DEFAULT_GITHUB_REPO = "wholee/HyperLED-decky"
 UPDATE_CHECK_INTERVAL_S = 30 * 24 * 60 * 60  # 30 days between automatic checks
 UPDATE_BOOT_REMINDER_INTERVAL = 3  # Re-show pending update toast every N boots
 UPDATE_STARTUP_DELAY_S = 8.0

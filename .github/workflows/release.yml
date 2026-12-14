@@ -248,10 +248,10 @@ jobs:
             - **`HyperLED-root.zip`** — Includes **Desktop Mode capture** (zero-copy DRM/KMS on Wayland & X11, no permission prompts) in addition to Gaming Mode capture.
 
             > **Why does `HyperLED-root.zip` request root?**
-            > Root is used **only** to apply the `cap_sys_admin+ep` capability to `hyperled-bridge` ([`py_modules/hyperled/capabilities.py`](https://github.com/wholee/HyperLED/blob/${{ env.RELEASE_REF }}/py_modules/hyperled/capabilities.py)) so it can read the display framebuffer in Desktop Mode without screen-sharing dialogs. Both HyperHDR and `hyperled-bridge` immediately drop privileges and run as the desktop user.
+            > Root is used **only** to apply the `cap_sys_admin+ep` capability to `hyperled-bridge` ([`py_modules/hyperled/capabilities.py`](https://github.com/wholee/HyperLED-decky/blob/${{ env.RELEASE_REF }}/py_modules/hyperled/capabilities.py)) so it can read the display framebuffer in Desktop Mode without screen-sharing dialogs. Both HyperHDR and `hyperled-bridge` immediately drop privileges and run as the desktop user.
 
             ### Upstream HyperHDR, Core & Bridge Source & Licenses
-            Bundled binaries and shared modules are pinned with SHA-256 verification via [`artifacts.lock.json`](https://github.com/wholee/HyperLED/blob/${{ env.RELEASE_REF }}/artifacts.lock.json):
+            Bundled binaries and shared modules are pinned with SHA-256 verification via [`artifacts.lock.json`](https://github.com/wholee/HyperLED-decky/blob/${{ env.RELEASE_REF }}/artifacts.lock.json):
             - **Headless HyperHDR (`bin/HyperHDR-custom.AppImage`)** — Built against a portable Debian 12 (`bookworm`, `glibc 2.36`) baseline from upstream [awawa-dev/HyperHDR `v22.0.0.0`](https://github.com/awawa-dev/HyperHDR/tree/v22.0.0.0) in [`wholee/HyperLED-hyperhdr`](https://github.com/wholee/HyperLED-hyperhdr).
             - **Native Capture Bridge & System Tray (`bin/hyperled-bridge`, `bin/hyperled-tray`)** — Built against Debian 12 (`bookworm`, `glibc 2.36`) in [`wholee/HyperLED-bridge`](https://github.com/wholee/HyperLED-bridge).
             - **Shared LED Engine & UI (`hyperled_core`, `@hyperled/ui`)** — Maintained in [`wholee/HyperLED-core`](https://github.com/wholee/HyperLED-core).
@@ -263,3 +263,15 @@ jobs:
           fail_on_unmatched_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Notify HyperLED Hub Release Aggregator
+        if: startsWith(github.ref, 'refs/tags/v') && env.HUB_DISPATCH_TOKEN != ''
+        env:
+          HUB_DISPATCH_TOKEN: ${{ secrets.HUB_DISPATCH_TOKEN }}
+        shell: bash
+        run: |
+          curl -fsSL -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${HUB_DISPATCH_TOKEN}" \
+            https://api.github.com/repos/wholee/HyperLED/dispatches \
+            -d "{\"event_type\":\"platform-release\",\"client_payload\":{\"platform\":\"decky\",\"repo\":\"wholee/HyperLED-decky\",\"tag\":\"${RELEASE_TAG}\"}}"
