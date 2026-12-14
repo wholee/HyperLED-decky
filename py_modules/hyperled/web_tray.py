@@ -101,6 +101,9 @@ _WEB_RPC_ALLOWLIST = frozenset(
         "get_hyperhdr_webui_info",
         "get_web_ui_launch_url",
         "get_web_ui_qr_info",
+        "get_remote_pairing_status",
+        "pair_remote_hyperled",
+        "unpair_remote_hyperled",
         "export_debug_bundle",
         "export_backup_bundle",
         "import_backup_bundle",
@@ -325,6 +328,65 @@ class WebTrayMixin:
             "qr_svg": qr_svg,
             "qr_data_uri": qr_data_uri,
         }
+
+    async def get_remote_pairing_status(self) -> dict[str, Any]:
+        """Frontend RPC: report whether this node is paired to a remote HyperLED box."""
+        host = str(self.config.get("remote_pair_host", "") or "").strip()
+        port = int(self.config.get("remote_pair_port", 8095) or 8095)
+        has_token = bool(str(self.config.get("remote_pair_token", "") or "").strip())
+        return {
+            "paired": bool(host and has_token),
+            "host": host,
+            "port": port,
+        }
+
+    async def pair_remote_hyperled(
+        self,
+        host: str,
+        port: int = 8095,
+        pin: str = "",
+    ) -> dict[str, Any]:
+        """Frontend RPC: pair with a remote HyperLED-core daemon via 6-digit PIN."""
+        import urllib.request
+
+        clean_host = str(host or "").strip()
+        clean_pin = str(pin or "").strip()
+        clean_port = int(port or 8095)
+        if not clean_host or any(ch.isspace() for ch in clean_host):
+            raise Exception("Remote host/IP is required")
+        if not (1024 <= clean_port <= 65535):
+            raise Exception("Remote port must be between 1024 and 65535")
+        if len(clean_pin) != 6 or not clean_pin.isdigit():
+            raise Exception("A 6-digit pairing PIN is required")
+
+        url = f"http://{clean_host}:{clean_port}/api/auth/pin"
+        origin = f"http://{clean_host}:{clean_port}"
+
+        def _do_pair() -> str:
+            req = urllib.request.Request(
+                url,
+                data=json.dumps({"pin": clean_pin}).encode("utf-8"),
+                headers={"Content-Type": "application/json", "Origin": origin},
+            )
+            with urllib.request.urlopen(req, timeout=8.0) as resp:
+                data = json.loads(resp.read().decode("utf-8", errors="replace") or "{}")
+                if not data.get("ok") or not data.get("token"):
+                    raise RuntimeError(data.get("error") or "Remote pairing rejected")
+                return str(data["token"]).strip()
+
+        token = await asyncio.to_thread(_do_pair)
+        self.config["remote_pair_host"] = clean_host
+        self.config["remote_pair_port"] = clean_port
+        self.config["remote_pair_token"] = token
+        self._save_config()
+        return {"ok": True, "paired": True, "host": clean_host, "port": clean_port}
+
+    async def unpair_remote_hyperled(self) -> dict[str, Any]:
+        """Frontend RPC: clear saved remote HyperLED pairing credentials."""
+        self.config["remote_pair_host"] = ""
+        self.config["remote_pair_token"] = ""
+        self._save_config()
+        return {"ok": True, "paired": False}
 
     def _broadcast_web_sse_status(self, payload: dict[str, Any]) -> None:
         if not self._web_sse_queues:
@@ -555,9 +617,48 @@ class WebTrayMixin:
                 await self._send_http_response(
                     writer,
                     "200 OK",
-                    b'{"ok":true}',
+                    json.dumps({"ok": True, "token": new_sid}).encode("utf-8"),
                     extra_headers=[("Set-Cookie", cookie_val)],
                 )
+                return
+
+            # 2c. Authenticated remote HyperLED-to-HyperLED profile apply endpoint
+            if method == "POST" and path == "/api/remote/apply_profile":
+                if not is_authed:
+                    await self._send_http_response(
+                        writer, "401 Unauthorized", b'{"ok":false,"error":"Unauthorized"}'
+                    )
+                    return
+                try:
+                    rp = json.loads(body_bytes.decode("utf-8") or "{}")
+                    if not isinstance(rp, dict):
+                        raise ValueError("JSON object required")
+                    app_id = str(rp.get("app_id") or "default").strip()
+                    name = str(rp.get("name") or app_id).strip()
+                    await self.save_game_profile(
+                        app_id,
+                        name,
+                        rp.get("color") or {},
+                        rp.get("blackborderdetector") or {},
+                        None,
+                        bool(rp.get("enabled", True)),
+                        rp.get("smoothing") or {},
+                        rp.get("backgroundEffect") or {},
+                        bool(rp.get("hdr", False)),
+                    )
+                    msg = await self.apply_game_profile(app_id)
+                    await self._send_http_response(
+                        writer,
+                        "200 OK",
+                        json.dumps({"ok": True, "message": msg}).encode("utf-8"),
+                    )
+                except Exception as e:
+                    await self._send_http_response(
+                        writer,
+                        "400 Bad Request",
+                        json.dumps({"ok": False, "error": str(e)}).encode("utf-8"),
+                    )
+                return
                 return
 
             # 3. Authenticated SSE live status stream

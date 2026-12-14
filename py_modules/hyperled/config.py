@@ -399,6 +399,18 @@ class ConfigDockMixin:
         web_ui_lan_access = bool(
             cfg.get("web_ui_lan_access", self.config.get("web_ui_lan_access", False))
         )
+        remote_pair_host = str(
+            cfg.get("remote_pair_host", self.config.get("remote_pair_host", "")) or ""
+        ).strip()[:253]
+        remote_pair_port = self._parse_int(
+            cfg.get("remote_pair_port", self.config.get("remote_pair_port", 8095)),
+            1024,
+            65535,
+            "Remote Pair Port",
+        )
+        remote_pair_token = str(
+            cfg.get("remote_pair_token", self.config.get("remote_pair_token", "")) or ""
+        ).strip()[:128]
         debug_logging = bool(
             cfg.get("debug_logging", self.config.get("debug_logging", False))
         )
@@ -481,6 +493,9 @@ class ConfigDockMixin:
             "auto_profile_switching": auto_profile_switching,
             "web_ui_port": web_ui_port,
             "web_ui_lan_access": web_ui_lan_access,
+            "remote_pair_host": remote_pair_host,
+            "remote_pair_port": remote_pair_port,
+            "remote_pair_token": remote_pair_token,
             "debug_logging": debug_logging,
             "auto_check_updates": auto_check_updates,
             "notify_updates": notify_updates,
