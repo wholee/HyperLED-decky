@@ -4,3 +4,4 @@ export * from "./primitives";
 export * from "./LedPerimeterSvg";
 export * from "./LedPickerOverlay";
 export * from "./LedHardwareEditor";
+export * from "./webAdapter";

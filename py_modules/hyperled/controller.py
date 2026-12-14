@@ -36,6 +36,7 @@ from .processes import ProcessBridgeMixin
 from .profile_watcher import ProfileWatcherMixin
 from .profiles import ProfilesMixin
 from .runtime import ALLOWED_PLATFORM_MODES, RuntimeHost
+from .services import DiagnosticsService, HardwareService
 from .web_tray import WebTrayMixin
 
 
@@ -150,6 +151,23 @@ class HyperledController(
         # Ensure bundled binaries are executable; archive extraction or
         # filesystem copies may not preserve +x bits or Linux file capabilities.
         self.bridge = self.plugin_dir / "bin/hyperled-bridge"
+        self.hardware_service = HardwareService(
+            bridge_path=self.bridge,
+            logger=self.host.logger,
+        )
+        self.diagnostics_service = DiagnosticsService(
+            host=self.host,
+            games_dir=self.games_dir,
+            bridge_path=self.bridge,
+            get_config=lambda: self.config,
+            apply_settings=self._apply_imported_settings,
+            get_hardware_info=self._get_cached_hardware_info,
+            list_drm_monitors=self._list_sysfs_drm_monitors,
+            get_bridge_status=self.get_bridge_status,
+            get_hyperhdr_running=self.status_running,
+            get_profile_state=self.get_profile_state,
+            chown_path=self._chown_to_user,
+        )
         self._init_web_tray_state()
         self._init_profile_watcher_state()
         self._init_video_tap_state()
@@ -171,34 +189,32 @@ class HyperledController(
             self._ensure_bridge_kms_capability()
             self.host.logger.debug("[HyperLED] Bridge ready")
 
+    def _apply_imported_settings(self, raw_settings: dict) -> None:
+        merged = dict(self.config)
+        merged.update(raw_settings)
+        self.config = self._validate_config(merged)
+        self._save_config()
+        self._apply_log_level()
+
     def _is_root_plugin(self) -> bool:
         """Return True if the controller is running with root privileges."""
-        return os.geteuid() == 0
+        return self.hardware_service.is_root()
 
     def _has_bridge_kms_capability(self) -> bool:
         """Return True if ``hyperled-bridge`` carries a ``security.capability`` xattr."""
-        return has_bridge_kms_capability(self.bridge)
+        return self.hardware_service.has_kms_capability()
 
     def _is_desktop_capture_supported(self) -> bool:
         """Return True if silent KMS/DRM desktop capture can run without portal prompts."""
-        return self._is_root_plugin() or self._has_bridge_kms_capability()
+        return self.hardware_service.is_desktop_capture_supported()
 
     async def get_desktop_capture_info(self) -> dict:
         """Frontend RPC: report silent KMS desktop capture capability and internal panel presence."""
-        is_root = self._is_root_plugin()
-        has_kms_cap = self._has_bridge_kms_capability()
-        hw_info = await asyncio.to_thread(self._refresh_hardware_info)
-        return {
-            "supported": bool(is_root or has_kms_cap),
-            "is_root": bool(is_root),
-            "has_kms_cap": bool(has_kms_cap),
-            "has_internal_panel": bool(hw_info.get("has_internal_panel", True)),
-            "form_factor": str(hw_info.get("form_factor", "handheld")),
-        }
+        return await asyncio.to_thread(self.hardware_service.get_desktop_capture_info)
 
     def _ensure_bridge_kms_capability(self) -> None:
         """Grant ``cap_sys_admin+ep`` to ``hyperled-bridge`` when running as root."""
-        ensure_bridge_kms_capability(self.bridge, logger=self.host.logger)
+        self.hardware_service.ensure_kms_capability()
 
     def _get_hyperhdr_appimage(self) -> Path:
         """Resolve the filesystem path to the bundled HyperHDR AppDir or AppImage binary.
