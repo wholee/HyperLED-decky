@@ -463,7 +463,7 @@ export function SettingsTabContent({
         };
         return (
           <ConfirmModal
-            strTitle="HyperLED Mobile / Phone Web UI"
+            strTitle="Phone / Tablet Web UI"
             strOKButtonText="Close"
             bAlertDialog={true}
             onOK={() => closeModal?.()}
@@ -518,7 +518,7 @@ export function SettingsTabContent({
               ) : null}
               <div style={{ fontSize: "11.5px", opacity: 0.78, lineHeight: 1.45, maxWidth: "380px" }}>
                 Scan with your phone or tablet on the same Wi-Fi network. The QR link signs in
-                automatically for 5 minutes (use the PIN if it expires).
+                automatically for 1 week (use the PIN if it expires).
                 {!qrData.lan_ip ? " (No LAN IP detected — showing localhost fallback.)" : ""}
               </div>
               <DialogButton
@@ -673,7 +673,7 @@ export function SettingsTabContent({
         <PanelSectionRow>
           <div className="hyperled-transparent-field" style={{ width: "100%" }}>
             <ToggleField
-              label="Enable per profile capture resolution"
+              label="Enable per-profile capture resolution"
               description="Configure Capture Resolution separately for Global and Custom Game profiles"
               checked={draft.perProfileCaptureResolution}
               onChange={(v) => {
@@ -750,7 +750,7 @@ export function SettingsTabContent({
           <div className="hyperled-transparent-field" style={{ width: "100%" }}>
             <ToggleField
               label="Allow LAN / Phone Access"
-              description="Bind the Local Web UI to your local network (0.0.0.0) so phones and tablets can connect via QR code or 6-digit PIN"
+              description="Let phones, tablets, or other devices on your home Wi-Fi open HyperLED setup using a QR code or 6-digit PIN"
               checked={draft.webUiLanAccess}
               onChange={(v) => updateDraft({ webUiLanAccess: v }, true)}
             />

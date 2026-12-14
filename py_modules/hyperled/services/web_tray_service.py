@@ -62,7 +62,7 @@ class WebTrayService:
         lan_enabled: bool,
         lan_ip: str | None = None,
         fragment: str = "led-hardware",
-        ttl_s: float = 300.0,
+        ttl_s: float = 604800.0,
     ) -> dict[str, Any]:
         resolved_ip = self.detect_lan_ipv4() if lan_ip is None else lan_ip
         active_pin = self.auth.get_active_pin() or self.auth.mint_pairing_pin()

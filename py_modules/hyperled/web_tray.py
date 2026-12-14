@@ -307,9 +307,9 @@ class WebTrayMixin:
             self._write_local_pin_file()
             active_pin = self._web_auth.get_active_pin() or ""
 
-        local_url = self._mint_web_ui_launch_url(fragment, host="127.0.0.1", ttl_s=300.0)
+        local_url = self._mint_web_ui_launch_url(fragment, host="127.0.0.1", ttl_s=604800.0)
         if lan_ip and self._web_lan_bound:
-            lan_url = self._mint_web_ui_launch_url(fragment, host=lan_ip, ttl_s=300.0)
+            lan_url = self._mint_web_ui_launch_url(fragment, host=lan_ip, ttl_s=604800.0)
             base_url = f"http://{lan_ip}:{port}"
         else:
             lan_url = local_url
@@ -328,7 +328,7 @@ class WebTrayMixin:
             "port": port,
             "lan_enabled": bool(self._web_lan_bound),
             "pin": active_pin,
-            "ticket_ttl_s": 300,
+            "ticket_ttl_s": 604800,
             "qr_svg": qr_svg,
             "qr_data_uri": qr_data_uri,
         }

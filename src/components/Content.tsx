@@ -269,10 +269,14 @@ export function Content() {
                 ? "Frame capture paused for background effect"
                 : pipe
                 ? bridgeStatus?.target
-                  ? bridgeStatus.connected
+                  ? bridgeStatus.target.startsWith("unix:")
+                    ? bridgeStatus.connected
+                      ? "Connected to local HyperHDR"
+                      : "Connecting to local HyperHDR..."
+                    : bridgeStatus.connected
                     ? `Connected to ${bridgeStatus.target}`
                     : `Connecting to ${bridgeStatus.target}...`
-                  : "Streaming frames to FlatBuffers"
+                  : "Streaming screen to HyperHDR"
                 : "Frame capture stopped"
             }
             checked={bgLocked ? false : pipe}
