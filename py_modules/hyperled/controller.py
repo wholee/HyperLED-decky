@@ -148,7 +148,6 @@ class HyperledController(
         # Ensure bundled binaries are executable; archive extraction or
         # filesystem copies may not preserve +x bits or Linux file capabilities.
         self.bridge = self.plugin_dir / "bin/hyperled-bridge"
-        self.tray = self.plugin_dir / "bin/hyperled-tray"
         self._init_web_tray_state()
         self._init_profile_watcher_state()
         self._init_video_tap_state()
@@ -169,12 +168,6 @@ class HyperledController(
             os.chmod(self.bridge, 0o755)
             self._ensure_bridge_kms_capability()
             self.host.logger.debug("[HyperLED] Bridge ready")
-
-        if self.tray.exists():
-            try:
-                os.chmod(self.tray, 0o755)
-            except OSError:
-                pass
 
     def _is_root_plugin(self) -> bool:
         """Return True if the controller is running with root privileges."""

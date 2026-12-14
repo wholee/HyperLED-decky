@@ -8,7 +8,6 @@ with the runtime binaries and license files expected by HyperLED:
 - ``LICENSE-HyperHDR``
 - ``3RD_PARTY_LICENSES-HyperHDR``
 - ``hyperled-bridge`` (from ``wholee/HyperLED-bridge``)
-- ``hyperled-tray`` (from ``wholee/HyperLED-bridge``, when present in lockfile)
 
 Usage:
     ./scripts/fetch_artifacts.py [--lock PATH] [--out DIR] [--arch x86_64|aarch64]
@@ -140,16 +139,6 @@ def build_download_plan(
             0o755,
         )
     )
-    b_tray = bridge["artifacts"].get(arch, {}).get("tray")
-    if isinstance(b_tray, dict):
-        downloads.append(
-            (
-                f"https://github.com/{b_repo}/releases/download/{b_ver}/{b_tray['filename']}",
-                b_tray["sha256"],
-                out_dir / "hyperled-tray",
-                0o755,
-            )
-        )
 
     return downloads
 

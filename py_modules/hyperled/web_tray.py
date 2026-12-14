@@ -1230,8 +1230,6 @@ class WebTrayMixin:
                     return [str(cand), str(self._tray_script)]
             if Path(sys.executable).name.startswith("python"):
                 return [sys.executable, str(self._tray_script)]
-        if self.tray.is_file():
-            return [str(self.tray)]
         return None
 
     async def _is_desktop_tray_host_active(self) -> bool:

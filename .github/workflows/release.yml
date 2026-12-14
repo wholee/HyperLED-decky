@@ -145,7 +145,6 @@ jobs:
             "${PLUGIN_NAME}/bin/LICENSE-HyperHDR"
             "${PLUGIN_NAME}/bin/3RD_PARTY_LICENSES-HyperHDR"
             "${PLUGIN_NAME}/bin/hyperled-bridge"
-            "${PLUGIN_NAME}/bin/hyperled-tray"
           )
 
           zip_listing="$(unzip -Z1 "${zip_path}")"
@@ -253,7 +252,7 @@ jobs:
             ### Upstream HyperHDR, Core & Bridge Source & Licenses
             Bundled binaries and shared modules are pinned with SHA-256 verification via [`artifacts.lock.json`](https://github.com/wholee/HyperLED-decky/blob/${{ env.RELEASE_REF }}/artifacts.lock.json):
             - **Headless HyperHDR (`bin/HyperHDR-custom.AppImage`)** — Built against a portable Debian 12 (`bookworm`, `glibc 2.36`) baseline from upstream [awawa-dev/HyperHDR `v22.0.0.0`](https://github.com/awawa-dev/HyperHDR/tree/v22.0.0.0) in [`wholee/HyperLED-hyperhdr`](https://github.com/wholee/HyperLED-hyperhdr).
-            - **Native Capture Bridge & System Tray (`bin/hyperled-bridge`, `bin/hyperled-tray`)** — Built against Debian 12 (`bookworm`, `glibc 2.36`) in [`wholee/HyperLED-bridge`](https://github.com/wholee/HyperLED-bridge).
+            - **Native Capture Bridge (`bin/hyperled-bridge`)** — Built against Debian 12 (`bookworm`, `glibc 2.36`) in [`wholee/HyperLED-bridge`](https://github.com/wholee/HyperLED-bridge).
             - **Shared LED Engine & UI (`hyperled_core`, `@hyperled/ui`)** — Maintained in [`wholee/HyperLED-core`](https://github.com/wholee/HyperLED-core).
 
             License texts for HyperHDR, upstream third-party components (including GPLv3 `fast-hdr`), and bundled Debian 12 shared libraries are included inside each release zip (`bin/` and `usr/share/licenses/` inside the AppImage).
