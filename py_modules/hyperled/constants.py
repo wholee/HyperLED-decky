@@ -41,6 +41,7 @@ DEFAULT_CONFIG = {
     "desktop_tray_icon": True,
     "auto_profile_switching": True,
     "web_ui_port": 8095,
+    "web_ui_lan_access": False,
     "debug_logging": False,
     "auto_check_updates": True,
     "notify_updates": True,
@@ -51,7 +52,7 @@ DEFAULT_CONFIG = {
 }
 
 # Self-updater polling cadence, HTTP timeouts, and safety caps.
-DEFAULT_GITHUB_REPO = "wholee/HyperLED-decky"
+DEFAULT_GITHUB_REPO = "wholee/HyperLED"
 UPDATE_CHECK_INTERVAL_S = 30 * 24 * 60 * 60  # 30 days between automatic checks
 UPDATE_BOOT_REMINDER_INTERVAL = 3  # Re-show pending update toast every N boots
 UPDATE_STARTUP_DELAY_S = 8.0

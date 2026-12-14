@@ -44,6 +44,21 @@ export const getWebUiLaunchUrl = callable<
   [string?],
   { url: string; port: number }
 >("get_web_ui_launch_url");
+export const getWebUiQrInfo = callable<
+  [string?, boolean?],
+  {
+    lan_url: string;
+    base_url: string;
+    local_url: string;
+    lan_ip: string;
+    port: number;
+    lan_enabled: boolean;
+    pin: string;
+    ticket_ttl_s: number;
+    qr_svg: string;
+    qr_data_uri: string;
+  }
+>("get_web_ui_qr_info");
 
 // --- Plugin configuration ---
 export const getConfig = callable<[], PluginConfig>("get_config");

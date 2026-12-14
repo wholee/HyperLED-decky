@@ -117,6 +117,7 @@ export function validateDraft(
       show_hdr_option: d.showHdrOption,
       auto_hdr: d.autoHdr,
       desktop_tray_icon: d.desktopTrayIcon,
+      web_ui_lan_access: d.webUiLanAccess,
       debug_logging: d.debugLogging,
       auto_check_updates: d.autoCheckUpdates,
       notify_updates: d.notifyUpdates,
@@ -160,6 +161,7 @@ export function mapConfigToDraft(cfg: PluginConfig): DraftState {
     autoHdr: typeof cfg.auto_hdr === "boolean" ? cfg.auto_hdr : true,
     desktopTrayIcon:
       typeof cfg.desktop_tray_icon === "boolean" ? cfg.desktop_tray_icon : true,
+    webUiLanAccess: Boolean(cfg.web_ui_lan_access),
     debugLogging: Boolean(cfg.debug_logging),
     autoCheckUpdates:
       typeof cfg.auto_check_updates === "boolean"

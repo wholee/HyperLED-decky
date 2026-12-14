@@ -223,6 +223,7 @@ export const INITIAL_DRAFT: DraftState = {
   showHdrOption: false,
   autoHdr: true,
   desktopTrayIcon: true,
+  webUiLanAccess: false,
   debugLogging: false,
   autoCheckUpdates: true,
   notifyUpdates: true,

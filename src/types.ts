@@ -71,6 +71,7 @@ export interface PluginConfig {
   auto_hdr?: boolean;
   desktop_tray_icon?: boolean;
   web_ui_port?: number;
+  web_ui_lan_access?: boolean;
   debug_logging: boolean;
   auto_check_updates: boolean;
   notify_updates: boolean;
@@ -97,6 +98,7 @@ export interface DraftState {
   showHdrOption: boolean;
   autoHdr: boolean;
   desktopTrayIcon: boolean;
+  webUiLanAccess: boolean;
   debugLogging: boolean;
   autoCheckUpdates: boolean;
   notifyUpdates: boolean;

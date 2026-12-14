@@ -29,13 +29,17 @@ from .led_layout import (
     normalize_layout_params,
     sanitize_hyperhdr_leds_array,
 )
+from .qrcode_svg import (
+    generate_qr_matrix,
+    generate_qr_svg,
+)
 from .web_auth import (
     SESSION_COOKIE_NAME,
     WebAuthManager,
     validate_http_host_and_origin,
 )
 
-__version__ = "2.5.1"
+__version__ = "2.6.0"
 
 __all__ = [
     "ALLOWED_COLOR_ORDERS",
@@ -59,6 +63,8 @@ __all__ = [
     "build_rgb_wizard_color_payload",
     "extract_driver_schemas",
     "generate_led_layout",
+    "generate_qr_matrix",
+    "generate_qr_svg",
     "normalize_color_order",
     "normalize_discovered_devices",
     "normalize_layout_params",

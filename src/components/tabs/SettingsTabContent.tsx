@@ -13,8 +13,8 @@
 import { CSSProperties, useCallback, useEffect, useRef, useState } from "react";
 import { ConfirmModal, DialogButton, Field, Navigation, PanelSection, PanelSectionRow, ToggleField, showModal } from "@decky/ui";
 import { toaster } from "@decky/api";
-import { FaCheckCircle, FaDownload, FaExclamationCircle, FaExternalLinkAlt, FaSyncAlt } from "react-icons/fa";
-import { applyUpdate, checkForUpdates, formatLastChecked, getDesktopCaptureInfo, getKmsMonitors, getStartupEffect, getUpdateStatus, getWebUiLaunchUrl, restartDecky, saveStartupEffect } from "../../api";
+import { FaCheckCircle, FaDownload, FaExclamationCircle, FaExternalLinkAlt, FaQrcode, FaSyncAlt } from "react-icons/fa";
+import { applyUpdate, checkForUpdates, formatLastChecked, getDesktopCaptureInfo, getKmsMonitors, getStartupEffect, getUpdateStatus, getWebUiLaunchUrl, getWebUiQrInfo, restartDecky, saveStartupEffect } from "../../api";
 import { HyperledDropdown } from "../common/Controls";
 import { setStatusBanner } from "../StatusBanner";
 import { CaptureResolutionField } from "../editor/CaptureControls";
@@ -392,6 +392,7 @@ export function SettingsTabContent({
   };
 
   const [openingWebSetup, setOpeningWebSetup] = useState(false);
+  const [loadingQr, setLoadingQr] = useState(false);
 
   const handleOpenLocalWebSetup = async () => {
     if (openingWebSetup) return;
@@ -423,6 +424,124 @@ export function SettingsTabContent({
     } finally {
       if (fgMountedRef.current) {
         setOpeningWebSetup(false);
+      }
+    }
+  };
+
+  const handleShowWebQrCode = async () => {
+    if (loadingQr) return;
+    setLoadingQr(true);
+    try {
+      const info = await getWebUiQrInfo("led-hardware", true);
+      if (info.lan_enabled && !draftRef.current.webUiLanAccess) {
+        updateDraft({ webUiLanAccess: true }, false);
+      }
+      const targetWin = getModalWindow?.();
+      const QrModalBody = ({
+        initial,
+        closeModal,
+      }: {
+        initial: typeof info;
+        closeModal?: () => void;
+      }) => {
+        const [qrData, setQrData] = useState(initial);
+        const [refreshing, setRefreshing] = useState(false);
+        const handleRefresh = async () => {
+          if (refreshing) return;
+          setRefreshing(true);
+          try {
+            const next = await getWebUiQrInfo("led-hardware", true);
+            setQrData(next);
+          } catch (err: unknown) {
+            setStatusBanner({
+              text: `QR refresh failed: ${getErrorMessage(err)}`,
+              isError: true,
+            });
+          } finally {
+            setRefreshing(false);
+          }
+        };
+        return (
+          <ConfirmModal
+            strTitle="HyperLED Mobile / Phone Web UI"
+            strOKButtonText="Close"
+            bAlertDialog={true}
+            onOK={() => closeModal?.()}
+            onCancel={() => closeModal?.()}
+            closeModal={closeModal}
+          >
+            <div
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                gap: "12px",
+                padding: "8px 4px",
+                textAlign: "center",
+              }}
+            >
+              <div
+                style={{
+                  background: "#ffffff",
+                  padding: "10px",
+                  borderRadius: "10px",
+                  boxShadow: "0 4px 16px rgba(0,0,0,0.35)",
+                }}
+              >
+                <img
+                  src={qrData.qr_data_uri}
+                  alt="HyperLED Web UI QR Code"
+                  style={{ width: "210px", height: "210px", display: "block" }}
+                />
+              </div>
+              <div style={{ fontSize: "13px", fontWeight: 700, color: "#9ad1ff", wordBreak: "break-all" }}>
+                {qrData.base_url}
+              </div>
+              {qrData.pin ? (
+                <div style={{ fontSize: "12px", opacity: 0.9 }}>
+                  Fallback 6-digit PIN:{" "}
+                  <strong
+                    style={{
+                      fontFamily: "monospace",
+                      fontSize: "14px",
+                      letterSpacing: "2px",
+                      padding: "2px 8px",
+                      borderRadius: "4px",
+                      background: "rgba(26, 159, 255, 0.2)",
+                      border: "1px solid rgba(26, 159, 255, 0.45)",
+                      color: "#ffffff",
+                    }}
+                  >
+                    {qrData.pin}
+                  </strong>
+                </div>
+              ) : null}
+              <div style={{ fontSize: "11.5px", opacity: 0.78, lineHeight: 1.45, maxWidth: "380px" }}>
+                Scan with your phone or tablet on the same Wi-Fi network. The QR link signs in
+                automatically for 5 minutes (use the PIN if it expires).
+                {!qrData.lan_ip ? " (No LAN IP detected — showing localhost fallback.)" : ""}
+              </div>
+              <DialogButton
+                disabled={refreshing}
+                onClick={() => void handleRefresh()}
+                style={{ ...actionBtnStyle, minWidth: "150px" }}
+              >
+                <FaSyncAlt />
+                <span>{refreshing ? "Refreshing..." : "Refresh QR"}</span>
+              </DialogButton>
+            </div>
+          </ConfirmModal>
+        );
+      };
+      showModal(<QrModalBody initial={info} />, targetWin);
+    } catch (e: unknown) {
+      setStatusBanner({
+        text: `Failed generating QR code: ${getErrorMessage(e)}`,
+        isError: true,
+      });
+    } finally {
+      if (fgMountedRef.current) {
+        setLoadingQr(false);
       }
     }
   };
@@ -629,18 +748,39 @@ export function SettingsTabContent({
 
         <PanelSectionRow>
           <div className="hyperled-transparent-field" style={{ width: "100%" }}>
+            <ToggleField
+              label="Allow LAN / Phone Access"
+              description="Bind the Local Web UI to your local network (0.0.0.0) so phones and tablets can connect via QR code or 6-digit PIN"
+              checked={draft.webUiLanAccess}
+              onChange={(v) => updateDraft({ webUiLanAccess: v }, true)}
+            />
+          </div>
+        </PanelSectionRow>
+
+        <PanelSectionRow>
+          <div className="hyperled-transparent-field" style={{ width: "100%" }}>
             <Field
               label="Local Web Setup"
-              description="Open HyperLED's authenticated local browser interface (127.0.0.1:8095)"
+              description="Open HyperLED's authenticated browser interface locally or scan a QR code from your phone"
             >
-              <DialogButton
-                disabled={openingWebSetup}
-                onClick={() => void handleOpenLocalWebSetup()}
-                style={actionBtnStyle}
-              >
-                <FaExternalLinkAlt />
-                <span>{openingWebSetup ? "Opening..." : "Open Web Setup"}</span>
-              </DialogButton>
+              <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                <DialogButton
+                  disabled={openingWebSetup}
+                  onClick={() => void handleOpenLocalWebSetup()}
+                  style={actionBtnStyle}
+                >
+                  <FaExternalLinkAlt />
+                  <span>{openingWebSetup ? "Opening..." : "Open Web Setup"}</span>
+                </DialogButton>
+                <DialogButton
+                  disabled={loadingQr}
+                  onClick={() => void handleShowWebQrCode()}
+                  style={actionBtnStyle}
+                >
+                  <FaQrcode />
+                  <span>{loadingQr ? "Loading..." : "Show QR Code"}</span>
+                </DialogButton>
+              </div>
             </Field>
           </div>
         </PanelSectionRow>

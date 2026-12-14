@@ -56,6 +56,7 @@ ID_MONITOR_SUBMENU = 6
 ID_SEP_WEB = 7
 ID_OPEN_WEB_PROFILE = 8
 ID_OPEN_WEB_HARDWARE = 9
+ID_OPEN_WEB_QR = 10
 
 ID_PROFILE_AUTO = 998
 ID_PROFILE_SEP = 999
@@ -629,6 +630,7 @@ class HyperledTrayDaemon:
             ID_TOGGLE_PIPE: ("TOGGLE_PIPE", ""),
             ID_OPEN_WEB_PROFILE: ("OPEN_WEB", "profile"),
             ID_OPEN_WEB_HARDWARE: ("OPEN_WEB", "led-hardware"),
+            ID_OPEN_WEB_QR: ("OPEN_WEB", "qr"),
             ID_PROFILE_AUTO: ("SET_PROFILE_AUTO", ""),
         }
 
@@ -842,6 +844,15 @@ class HyperledTrayDaemon:
                 "id": ID_OPEN_WEB_HARDWARE,
                 "props": {
                     "label": ("s", "LED Hardware & Layout Setup..."),
+                    "enabled": ("b", online),
+                    "visible": ("b", True),
+                },
+                "children": [],
+            },
+            {
+                "id": ID_OPEN_WEB_QR,
+                "props": {
+                    "label": ("s", "Phone / Mobile QR Code..."),
                     "enabled": ("b", online),
                     "visible": ("b", True),
                 },

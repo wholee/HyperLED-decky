@@ -22,9 +22,11 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import os
 import shutil
+import socket
 import stat
 import sys
 import urllib.parse
@@ -35,6 +37,7 @@ from typing import Any
 from hyperled_core import (
     SESSION_COOKIE_NAME,
     WebAuthManager,
+    generate_qr_svg,
     validate_http_host_and_origin,
 )
 
@@ -96,6 +99,8 @@ _WEB_RPC_ALLOWLIST = frozenset(
         "sample_live_video_frame",
         "stop_live_video_stream",
         "get_hyperhdr_webui_info",
+        "get_web_ui_launch_url",
+        "get_web_ui_qr_info",
         "export_debug_bundle",
         "export_backup_bundle",
         "import_backup_bundle",
@@ -110,6 +115,7 @@ class WebTrayMixin:
         self._web_auth = WebAuthManager()
         self._web_server: asyncio.AbstractServer | None = None
         self._active_web_ui_port: int = 0
+        self._web_lan_bound: bool = False
         self._web_sse_queues: set[asyncio.Queue] = set()
         self._pin_file_path: Path | None = None
 
@@ -158,9 +164,11 @@ class WebTrayMixin:
     # ---------------------------------------------------
 
     async def _start_local_web_server(self) -> None:
-        """Bind the Local Web UI HTTP server strictly to ``127.0.0.1``."""
+        """Bind the Local Web UI HTTP server to ``127.0.0.1`` or ``0.0.0.0`` (when LAN access is enabled)."""
         await self._stop_local_web_server()
         preferred_port = int(self.config.get("web_ui_port", 8095) or 8095)
+        lan_enabled = bool(self.config.get("web_ui_lan_access", False))
+        bind_host = "0.0.0.0" if lan_enabled else "127.0.0.1"
         try:
             self._write_local_pin_file()
         except Exception as e:
@@ -170,22 +178,23 @@ class WebTrayMixin:
             try:
                 srv = await asyncio.start_server(
                     self._handle_web_http_client,
-                    host="127.0.0.1",
+                    host=bind_host,
                     port=candidate_port,
                 )
                 self._web_server = srv
+                self._web_lan_bound = lan_enabled
                 sockets = srv.sockets or ()
                 self._active_web_ui_port = (
                     int(sockets[0].getsockname()[1]) if sockets else preferred_port
                 )
                 self.host.logger.info(
-                    f"[HyperLED] Local Web UI listening on http://127.0.0.1:{self._active_web_ui_port}"
+                    f"[HyperLED] Local Web UI listening on http://{bind_host}:{self._active_web_ui_port}"
                 )
                 return
             except OSError as e:
                 if candidate_port == preferred_port:
                     self.host.logger.warning(
-                        f"[HyperLED] Port 127.0.0.1:{preferred_port} busy ({e}); falling back to ephemeral loopback port"
+                        f"[HyperLED] Port {bind_host}:{preferred_port} busy ({e}); falling back to ephemeral port"
                     )
                 else:
                     self.host.logger.error(f"[HyperLED] Failed starting Local Web UI server: {e}")
@@ -206,6 +215,7 @@ class WebTrayMixin:
                 pass
             self._web_server = None
             self._active_web_ui_port = 0
+            self._web_lan_bound = False
 
         if self._pin_file_path is not None:
             try:
@@ -213,13 +223,40 @@ class WebTrayMixin:
             except OSError:
                 pass
 
-    def _mint_web_ui_launch_url(self, fragment: str = "profile") -> str:
+    @staticmethod
+    def _detect_lan_ipv4() -> str:
+        """Best-effort LAN IPv4 lookup via kernel routing table (no packets sent)."""
+        for target in (("192.0.2.1", 80), ("8.8.8.8", 80), ("1.1.1.1", 80)):
+            sock = None
+            try:
+                sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                sock.connect(target)
+                ip = sock.getsockname()[0]
+                if ip and not ip.startswith("127."):
+                    return ip
+            except OSError:
+                pass
+            finally:
+                if sock is not None:
+                    try:
+                        sock.close()
+                    except OSError:
+                        pass
+        return ""
+
+    def _mint_web_ui_launch_url(
+        self,
+        fragment: str = "profile",
+        *,
+        host: str = "127.0.0.1",
+        ttl_s: float = 120.0,
+    ) -> str:
         port = self._active_web_ui_port or int(self.config.get("web_ui_port", 8095) or 8095)
-        ticket = self._web_auth.mint_ticket()
+        ticket = self._web_auth.mint_ticket(ttl_s=ttl_s)
         clean_frag = "".join(
             ch for ch in str(fragment or "profile").strip() if ch.isalnum() or ch in ("-", "_")
         ) or "profile"
-        return f"http://127.0.0.1:{port}/auth?ticket={ticket}&tab={clean_frag}#{clean_frag}"
+        return f"http://{host}:{port}/auth?ticket={ticket}&tab={clean_frag}#{clean_frag}"
 
     async def get_web_ui_launch_url(self, fragment: str = "profile") -> dict[str, Any]:
         """Frontend RPC: mint a single-use authenticated Local Web UI URL."""
@@ -229,6 +266,58 @@ class WebTrayMixin:
         return {
             "url": self._mint_web_ui_launch_url(fragment),
             "port": port,
+        }
+
+    async def get_web_ui_qr_info(
+        self,
+        fragment: str = "led-hardware",
+        enable_lan: bool = True,
+    ) -> dict[str, Any]:
+        """Frontend RPC: mint a LAN-accessible authenticated QR URL & fallback PIN.
+
+        When ``enable_lan`` is True and the server is currently loopback-only,
+        enables ``web_ui_lan_access`` and rebinds the HTTP server to ``0.0.0.0``
+        so a phone on the same Wi-Fi/LAN can open the scanned QR code immediately
+        (still protected by the single-use ticket / 6-digit PIN).
+        """
+        if enable_lan and (not bool(self.config.get("web_ui_lan_access", False)) or not self._web_lan_bound):
+            self.config["web_ui_lan_access"] = True
+            self._save_config()
+            await self._start_local_web_server()
+        elif self._web_server is None:
+            await self._start_local_web_server()
+
+        port = self._active_web_ui_port or int(self.config.get("web_ui_port", 8095) or 8095)
+        lan_ip = await asyncio.to_thread(self._detect_lan_ipv4)
+        active_pin = self._web_auth.get_active_pin()
+        if not active_pin:
+            self._write_local_pin_file()
+            active_pin = self._web_auth.get_active_pin() or ""
+
+        local_url = self._mint_web_ui_launch_url(fragment, host="127.0.0.1", ttl_s=300.0)
+        if lan_ip and self._web_lan_bound:
+            lan_url = self._mint_web_ui_launch_url(fragment, host=lan_ip, ttl_s=300.0)
+            base_url = f"http://{lan_ip}:{port}"
+        else:
+            lan_url = local_url
+            base_url = f"http://127.0.0.1:{port}"
+
+        qr_svg = generate_qr_svg(lan_url)
+        qr_data_uri = "data:image/svg+xml;base64," + base64.b64encode(
+            qr_svg.encode("utf-8")
+        ).decode("ascii")
+
+        return {
+            "lan_url": lan_url,
+            "base_url": base_url,
+            "local_url": local_url,
+            "lan_ip": lan_ip,
+            "port": port,
+            "lan_enabled": bool(self._web_lan_bound),
+            "pin": active_pin,
+            "ticket_ttl_s": 300,
+            "qr_svg": qr_svg,
+            "qr_data_uri": qr_data_uri,
         }
 
     def _broadcast_web_sse_status(self, payload: dict[str, Any]) -> None:
@@ -313,6 +402,7 @@ class WebTrayMixin:
             ok_origin, origin_reason = validate_http_host_and_origin(
                 headers,
                 allowed_port=active_port,
+                allow_lan_hosts=bool(getattr(self, "_web_lan_bound", False)),
             )
             if not ok_origin:
                 await self._send_http_response(
@@ -343,7 +433,9 @@ class WebTrayMixin:
                 else b""
             )
 
-            is_authed = self._web_auth.is_request_authorized(headers, peer_ip="127.0.0.1")
+            peer = writer.get_extra_info("peername")
+            peer_ip = str(peer[0]) if isinstance(peer, tuple) and peer else "127.0.0.1"
+            is_authed = self._web_auth.is_request_authorized(headers, peer_ip=peer_ip)
 
             # 1. One-time launch ticket exchange -> HttpOnly cookie + 303 redirect
             if method == "GET" and path == "/auth":

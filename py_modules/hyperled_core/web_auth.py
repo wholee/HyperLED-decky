@@ -81,6 +81,11 @@ class WebAuthManager:
         self._pin_expires_at = now + max(30.0, float(ttl_s))
         return self._active_pin
 
+    def get_active_pin(self) -> str | None:
+        """Return the currently active 6-digit pairing PIN, or ``None`` if unset/expired."""
+        self._prune()
+        return self._active_pin
+
     def redeem_pairing_pin(self, pin: str) -> str | None:
         clean = str(pin or "").strip()
         now = time.monotonic()

@@ -396,6 +396,9 @@ class ConfigDockMixin:
             65535,
             "Web UI Port",
         )
+        web_ui_lan_access = bool(
+            cfg.get("web_ui_lan_access", self.config.get("web_ui_lan_access", False))
+        )
         debug_logging = bool(
             cfg.get("debug_logging", self.config.get("debug_logging", False))
         )
@@ -477,6 +480,7 @@ class ConfigDockMixin:
             "desktop_tray_icon": desktop_tray_icon,
             "auto_profile_switching": auto_profile_switching,
             "web_ui_port": web_ui_port,
+            "web_ui_lan_access": web_ui_lan_access,
             "debug_logging": debug_logging,
             "auto_check_updates": auto_check_updates,
             "notify_updates": notify_updates,
@@ -514,6 +518,7 @@ class ConfigDockMixin:
                         or "desktop_tray_icon" not in loaded
                         or "auto_profile_switching" not in loaded
                         or "web_ui_port" not in loaded
+                        or "web_ui_lan_access" not in loaded
                         or "debug_logging" not in loaded
                         or "per_profile_capture_resolution" not in loaded
                     ):
@@ -704,12 +709,12 @@ class ConfigDockMixin:
                     f"[HyperLED] Failed syncing profile watcher state: {e}"
                 )
 
-        if "web_ui_port" in changed_fields:
+        if "web_ui_port" in changed_fields or "web_ui_lan_access" in changed_fields:
             try:
                 await self._start_local_web_server()
             except Exception as e:
                 self.host.logger.warning(
-                    f"[HyperLED] Failed restarting Local Web UI on new port: {e}"
+                    f"[HyperLED] Failed restarting Local Web UI server: {e}"
                 )
 
         if "show_hdr_option" in changed_fields or "auto_hdr" in changed_fields:
