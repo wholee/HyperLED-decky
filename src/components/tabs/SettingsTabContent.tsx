@@ -11,15 +11,15 @@
  *   multi-fallback Decky Loader restart confirmation.
  */
 import { CSSProperties, useCallback, useEffect, useRef, useState } from "react";
-import { ConfirmModal, DialogButton, Field, Navigation, PanelSection, PanelSectionRow, ToggleField, showModal } from "@decky/ui";
+import { ConfirmModal, DialogButton, Field, Focusable, Navigation, PanelSection, PanelSectionRow, ToggleField, showModal } from "@decky/ui";
 import { toaster } from "@decky/api";
 import { FaCheckCircle, FaDownload, FaExclamationCircle, FaExternalLinkAlt, FaQrcode, FaSyncAlt } from "react-icons/fa";
 import { applyUpdate, checkForUpdates, formatLastChecked, getDesktopCaptureInfo, getKmsMonitors, getStartupEffect, getUpdateStatus, getWebUiLaunchUrl, getWebUiQrInfo, restartDecky, saveStartupEffect } from "../../api";
-import { HyperledDropdown } from "../common/Controls";
+import { HyperledDropdown, SegmentButton } from "../common/Controls";
 import { setStatusBanner } from "../StatusBanner";
 import { CaptureResolutionField } from "../editor/CaptureControls";
 import { EffectConfigSection } from "../editor/EffectConfigSection";
-import { AUTO_APPLY_DEBOUNCE_MS, DEFAULT_FOREGROUND_EFFECT_CFG, KMS_MONITOR_POLICY_OPTIONS } from "../../constants";
+import { AUTO_APPLY_DEBOUNCE_MS, DEFAULT_FOREGROUND_EFFECT_CFG, KMS_MONITOR_POLICY_OPTIONS, SEGMENT_TRACK_STYLE } from "../../constants";
 import { useAvailableEffects, useHardwareInfo, usePluginConfigDraft } from "../../hooks/usePluginState";
 import { ApplyUpdateResult, DropdownOptionEntry, EffectValue, HyperhdrForegroundEffectConfig, UpdateStatus } from "../../types";
 import { getErrorMessage, normalizeForegroundEffectConfig, normalizeKmsMonitor } from "../../utils/normalize";
@@ -762,25 +762,28 @@ export function SettingsTabContent({
             <Field
               label="Local Web Setup"
               description="Open HyperLED's authenticated browser interface locally or scan a QR code from your phone"
+              childrenLayout="below"
             >
-              <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-                <DialogButton
-                  disabled={openingWebSetup}
-                  onClick={() => void handleOpenLocalWebSetup()}
-                  style={actionBtnStyle}
+              <Focusable style={SEGMENT_TRACK_STYLE}>
+                <SegmentButton
+                  selected={openingWebSetup}
+                  onClick={() => {
+                    if (!openingWebSetup) void handleOpenLocalWebSetup();
+                  }}
                 >
-                  <FaExternalLinkAlt />
+                  <FaExternalLinkAlt style={{ display: "block", flexShrink: 0 }} />
                   <span>{openingWebSetup ? "Opening..." : "Open Web Setup"}</span>
-                </DialogButton>
-                <DialogButton
-                  disabled={loadingQr}
-                  onClick={() => void handleShowWebQrCode()}
-                  style={actionBtnStyle}
+                </SegmentButton>
+                <SegmentButton
+                  selected={loadingQr}
+                  onClick={() => {
+                    if (!loadingQr) void handleShowWebQrCode();
+                  }}
                 >
-                  <FaQrcode />
+                  <FaQrcode style={{ display: "block", flexShrink: 0 }} />
                   <span>{loadingQr ? "Loading..." : "Show QR Code"}</span>
-                </DialogButton>
-              </div>
+                </SegmentButton>
+              </Focusable>
             </Field>
           </div>
         </PanelSectionRow>
