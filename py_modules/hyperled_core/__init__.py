@@ -39,7 +39,7 @@ from .web_auth import (
     validate_http_host_and_origin,
 )
 
-__version__ = "2.8.1"
+__version__ = "2.9.0"
 
 __all__ = [
     "ALLOWED_COLOR_ORDERS",

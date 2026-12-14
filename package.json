@@ -1,6 +1,6 @@
 {
   "name": "hyperled",
-  "version": "2.8.1",
+  "version": "2.9.0",
   "description": "Zero-copy ambilight capture & HyperHDR LED control for Gaming Mode and Desktop Mode on SteamOS and Linux.",
   "type": "module",
   "scripts": {
