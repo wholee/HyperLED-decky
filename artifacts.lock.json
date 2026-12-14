@@ -64,15 +64,15 @@
   },
   "core": {
     "repo": "wholee/HyperLED-core",
-    "version": "v2.4.0",
+    "version": "v2.5.0",
     "artifacts": {
       "python": {
-        "filename": "hyperled-core-python-2.4.0.tar.gz",
-        "sha256": "e33b510e05040deeb03aff797434801ace4efd29c4a4a01c2738d886d1827f90"
+        "filename": "hyperled-core-python-2.5.0.tar.gz",
+        "sha256": "d24458ca01f6817a4ad1c54ade23ef4c8051085b3d1588ba6d9519bd90420572"
       },
       "ui": {
-        "filename": "hyperled-ui-2.4.0.tar.gz",
-        "sha256": "2bb338249f94d70494970676397920641a1dc11f8eb3334cf2ede39a45f2ac08"
+        "filename": "hyperled-ui-2.5.0.tar.gz",
+        "sha256": "ea20564675ba5f9c48f668aaf9b1b3e1d5842c174e046d5f0cfe0971de94407a"
       }
     }
   }
