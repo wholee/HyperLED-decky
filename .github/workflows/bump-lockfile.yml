@@ -1,0 +1,72 @@
+name: Update artifacts.lock.json
+
+on:
+  repository_dispatch:
+    types:
+      - upstream-release
+  workflow_dispatch:
+    inputs:
+      component:
+        description: 'Upstream component to bump'
+        type: choice
+        required: true
+        options:
+          - core
+          - bridge
+          - hyperhdr
+      tag:
+        description: 'Release tag (e.g. v2.4.0)'
+        type: string
+        required: true
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  bump-lockfile:
+    name: Bump artifacts.lock.json
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Update artifacts.lock.json
+        env:
+          COMPONENT: ${{ github.event.inputs.component || github.event.client_payload.component }}
+          TAG: ${{ github.event.inputs.tag || github.event.client_payload.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/update_lockfile.py --component "${COMPONENT}" --tag "${TAG}"
+          git diff --stat artifacts.lock.json
+          echo "COMPONENT=${COMPONENT}" >> "$GITHUB_ENV"
+          echo "TAG=${TAG}" >> "$GITHUB_ENV"
+
+      - name: Run Python unit tests
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Open Pull Request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git diff --quiet artifacts.lock.json; then
+            echo "artifacts.lock.json already up to date."
+            exit 0
+          fi
+          branch="chore/lock-${COMPONENT}-${TAG}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "${branch}"
+          git add artifacts.lock.json
+          git commit -m "chore(lock): bump ${COMPONENT} to ${TAG}"
+          git push -f origin "${branch}"
+          gh pr create \
+            --base main \
+            --head "${branch}" \
+            --title "chore(lock): bump ${COMPONENT} to ${TAG}" \
+            --body "Automated \`artifacts.lock.json\` update for upstream \`${COMPONENT}\` release \`${TAG}\`." \
+            || echo "PR already exists for ${branch}"
