@@ -320,6 +320,9 @@ class ProfileWatcherMixin:
                     [busctl_bin, "--user", "list", "--acquired", "--no-legend"],
                     timeout=1.5,
                     check=False,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
                     **popen_kwargs,
                 )
                 if res.returncode == 0 and res.stdout:
@@ -342,6 +345,9 @@ class ProfileWatcherMixin:
                     ],
                     timeout=1.5,
                     check=False,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
                     **popen_kwargs,
                 )
                 if res.returncode == 0 and res.stdout:
@@ -371,6 +377,9 @@ class ProfileWatcherMixin:
                         ],
                         timeout=1.0,
                         check=False,
+                        text=True,
+                        encoding="utf-8",
+                        errors="replace",
                         **popen_kwargs,
                     )
                     if res.returncode == 0 and res.stdout:
@@ -394,6 +403,9 @@ class ProfileWatcherMixin:
                         ],
                         timeout=1.0,
                         check=False,
+                        text=True,
+                        encoding="utf-8",
+                        errors="replace",
                         **popen_kwargs,
                     )
                     if res.returncode == 0 and res.stdout:
@@ -432,6 +444,9 @@ class ProfileWatcherMixin:
                 [xprop_bin, "-root", "_NET_ACTIVE_WINDOW"],
                 timeout=1.0,
                 check=False,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
                 **popen_kwargs,
             )
             if res.returncode != 0 or not res.stdout:
@@ -445,6 +460,9 @@ class ProfileWatcherMixin:
                 [xprop_bin, "-id", win_id, "WM_CLASS"],
                 timeout=1.0,
                 check=False,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
                 **popen_kwargs,
             )
             if res2.returncode != 0 or not res2.stdout:

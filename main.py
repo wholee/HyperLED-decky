@@ -52,8 +52,5 @@ class Plugin(HyperledController, UpdaterMixin):
 
 
 if __name__ == "__main__":
-    if any(
-        flag in sys.argv[1:]
-        for flag in ("--standalone-desktop", "--standalone", "--config-dir", "--runtime-dir", "--plugin-dir")
-    ):
+    if len(sys.argv) > 1:
         sys.exit(main_cli(sys.argv[1:], controller_cls=Plugin, default_plugin_dir=_PLUGIN_ROOT))

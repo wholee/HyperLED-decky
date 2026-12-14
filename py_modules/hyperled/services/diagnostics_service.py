@@ -25,7 +25,7 @@ _LOG_REDACT_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"(hyperled_session\s*=\s*)([^\s;\"']+)", re.IGNORECASE), r"\1[REDACTED]"),
     (re.compile(r"([?&]ticket=)([^&\s\"']+)", re.IGNORECASE), r"\1[REDACTED]"),
     (re.compile(r"(Bearer\s+)([A-Za-z0-9._~+/=-]+)", re.IGNORECASE), r"\1[REDACTED]"),
-    (re.compile(r'("token"\s*:\s*")([^"]+)(")', re.IGNORECASE), r"\1[REDACTED]\3"),
+    (re.compile(r'("[^"]*(?:token|secret|password|passwd|apikey|api_key)[^"]*"\s*:\s*")([^"]+)(")', re.IGNORECASE), r"\1[REDACTED]\3"),
 )
 _SAFE_PROFILE_ID_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
 
@@ -200,12 +200,14 @@ class DiagnosticsService:
                         profiles[path.stem] = data
                 except Exception:
                     continue
+        exported_settings = dict(self._get_config())
+        exported_settings.pop("remote_pair_token", None)
         return {
             "schema_version": BACKUP_SCHEMA_VERSION,
             "exported_at": _dt.datetime.now(_dt.timezone.utc).isoformat(),
             "hyperled_version": self.host.version,
             "platform_mode": self.host.platform_mode,
-            "settings": dict(self._get_config()),
+            "settings": exported_settings,
             "profiles": profiles,
         }
 

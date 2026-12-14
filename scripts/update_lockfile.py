@@ -23,9 +23,10 @@ def _fetch_sums(repo: str, tag: str) -> str:
 
 def _parse_sums(text: str) -> dict[str, str]:
     out: dict[str, str] = {}
+    hex_chars = frozenset("0123456789abcdefABCDEF")
     for line in text.splitlines():
         parts = line.strip().split()
-        if len(parts) >= 2 and len(parts[0]) == 64:
+        if len(parts) >= 2 and len(parts[0]) == 64 and all(c in hex_chars for c in parts[0]):
             filename = parts[1].lstrip("*")
             out[filename] = parts[0].lower()
     return out
@@ -51,20 +52,29 @@ def update_lock_data(lock: dict, component: str, tag: str, sums: dict[str, str])
             if arch not in section["artifacts"]:
                 continue
             for variant, prefix in (("full", "hyperled-bridge-linux-"), ("kms", "hyperled-bridge-kms-linux-")):
+                if variant not in section["artifacts"][arch]:
+                    continue
                 fname = f"{prefix}{arch}"
-                if variant in section["artifacts"][arch] and fname in sums:
-                    section["artifacts"][arch][variant] = {"filename": fname, "sha256": sums[fname]}
+                if fname not in sums:
+                    raise SystemExit(f"Missing expected bridge artifact {fname!r} in SHA256SUMS: {sorted(sums)}")
+                section["artifacts"][arch][variant] = {"filename": fname, "sha256": sums[fname]}
     elif component == "hyperhdr":
         for arch in ("x86_64", "aarch64"):
             if arch not in section["artifacts"]:
                 continue
             for key, ext in (("appimage", ".AppImage"), ("appdir_tar_zst", ".tar.zst")):
+                if key not in section["artifacts"][arch]:
+                    continue
                 fname = f"HyperHDR-headless-linux-{arch}{ext}"
-                if key in section["artifacts"][arch] and fname in sums:
-                    section["artifacts"][arch][key] = {"filename": fname, "sha256": sums[fname]}
+                if fname not in sums:
+                    raise SystemExit(f"Missing expected hyperhdr artifact {fname!r} in SHA256SUMS: {sorted(sums)}")
+                section["artifacts"][arch][key] = {"filename": fname, "sha256": sums[fname]}
         for key, fname in (("license", "LICENSE-HyperHDR"), ("third_party_licenses", "3RD_PARTY_LICENSES-HyperHDR")):
-            if key in section["artifacts"].get("common", {}) and fname in sums:
-                section["artifacts"]["common"][key] = {"filename": fname, "sha256": sums[fname]}
+            if key not in section["artifacts"].get("common", {}):
+                continue
+            if fname not in sums:
+                raise SystemExit(f"Missing expected hyperhdr file {fname!r} in SHA256SUMS: {sorted(sums)}")
+            section["artifacts"]["common"][key] = {"filename": fname, "sha256": sums[fname]}
 
     return lock
 

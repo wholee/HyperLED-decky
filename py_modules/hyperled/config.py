@@ -34,6 +34,7 @@ from .hardware import (
     is_internal_panel_connector,
     is_synthetic_drm_connector,
 )
+from .services.diagnostics_service import redact_sensitive_dict
 
 
 class ConfigDockMixin:
@@ -402,6 +403,10 @@ class ConfigDockMixin:
         remote_pair_host = str(
             cfg.get("remote_pair_host", self.config.get("remote_pair_host", "")) or ""
         ).strip()[:253]
+        if remote_pair_host and any(ch in remote_pair_host for ch in ("/", "@", "?", "#", "\\")) or any(
+            ch.isspace() for ch in remote_pair_host
+        ):
+            raise ValueError("Remote Pair Host must be a valid hostname or IP address")
         remote_pair_port = self._parse_int(
             cfg.get("remote_pair_port", self.config.get("remote_pair_port", 8095)),
             1024,
@@ -538,7 +543,9 @@ class ConfigDockMixin:
                         or "per_profile_capture_resolution" not in loaded
                     ):
                         self._save_config()
-                    self.host.logger.debug(f"[HyperLED] Config loaded successfully: {json.dumps(self.config)}")
+                    self.host.logger.debug(
+                        f"[HyperLED] Config loaded successfully: {json.dumps(redact_sensitive_dict(self.config))}"
+                    )
                 else:
                     self.host.logger.warning("[HyperLED] Config file did not contain a dict, using defaults")
             except json.JSONDecodeError as e:
@@ -546,7 +553,10 @@ class ConfigDockMixin:
             except Exception as e:
                 self.host.logger.error(f"[HyperLED] Config load error: {e}")
         else:
-            self.host.logger.debug(f"[HyperLED] No config file found at {self.config_file}, writing defaults: {json.dumps(self.config)}")
+            self.host.logger.debug(
+                f"[HyperLED] No config file found at {self.config_file}, writing defaults: "
+                f"{json.dumps(redact_sensitive_dict(self.config))}"
+            )
             self._save_config()
 
     def _refresh_config_from_disk_if_modified(self) -> bool:
@@ -617,7 +627,10 @@ class ConfigDockMixin:
         tmp_file = self.config_file.with_suffix(".tmp")
         try:
             data = json.dumps(self.config, indent=2)
-            tmp_file.write_text(data, encoding="utf-8")
+            fd = os.open(tmp_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.write(data)
+            os.chmod(tmp_file, 0o600)
             self._chown_to_user(tmp_file)
             os.replace(tmp_file, self.config_file)
             try:
@@ -667,7 +680,9 @@ class ConfigDockMixin:
         """
         self._ensure_locks()
         await asyncio.to_thread(self._refresh_config_from_disk_if_modified)
-        self.host.logger.debug(f"[HyperLED] set_config called with: {json.dumps(cfg, default=str)}")
+        self.host.logger.debug(
+            f"[HyperLED] set_config called with: {json.dumps(redact_sensitive_dict(cfg), default=str)}"
+        )
         try:
             validated = self._validate_config(cfg)
         except (KeyError, TypeError, ValueError) as e:

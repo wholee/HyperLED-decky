@@ -44,6 +44,7 @@ from .services import (
     RpcService,
     WebTrayService,
 )
+from .services.diagnostics_service import redact_sensitive_dict
 from .web_tray import WebTrayMixin
 
 
@@ -346,7 +347,9 @@ class HyperledController(
         self.host.logger.debug(f"[HyperLED] Plugin dir: {self.plugin_dir}")
         self.host.logger.debug(f"[HyperLED] Settings dir: {self.settings_dir}")
         self.host.logger.debug(f"[HyperLED] Runtime dir: {self.runtime_dir}")
-        self.host.logger.debug(f"[HyperLED] Active config: {json.dumps(self.config)}")
+        self.host.logger.debug(
+            f"[HyperLED] Active config: {json.dumps(redact_sensitive_dict(self.config))}"
+        )
 
         # Re-attach to daemons that may still be running across a reload.
         self._recover_existing_process()

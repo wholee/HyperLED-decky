@@ -324,32 +324,38 @@ class UpdaterMixin:
         preferred_name = f"{plugin_name}-root.zip" if want_root_variant else f"{plugin_name}.zip"
         chosen_url = ""
         chosen_name = ""
+        sums_url = ""
         for asset in assets:
             if not isinstance(asset, dict):
                 continue
             name = str(asset.get("name") or "").strip()
             dl_url = str(asset.get("browser_download_url") or "").strip()
             name_lower = name.lower()
+            if name_lower in ("sha256sums.txt", "sha256sums") and dl_url.startswith("https://"):
+                sums_url = dl_url
+                continue
             if not name_lower.endswith(".zip") or not dl_url.startswith("https://"):
                 continue
             if name_lower == preferred_name:
                 chosen_url = dl_url
                 chosen_name = name
-                break
-            is_root_asset = name_lower.endswith("-root.zip")
-            if plugin_name in name_lower and is_root_asset == want_root_variant:
-                chosen_url = dl_url
-                chosen_name = name
                 continue
-            if not chosen_url and not is_root_asset:
-                chosen_url = dl_url
-                chosen_name = name
+            is_root_asset = name_lower.endswith("-root.zip")
+            if not chosen_url or (chosen_name.lower() != preferred_name):
+                if plugin_name in name_lower and is_root_asset == want_root_variant:
+                    chosen_url = dl_url
+                    chosen_name = name
+                    continue
+                if not chosen_url and not is_root_asset:
+                    chosen_url = dl_url
+                    chosen_name = name
 
         return {
             "version": version,
             "tag_name": tag_name,
             "download_url": chosen_url,
             "asset_name": chosen_name,
+            "sums_url": sums_url,
             "release_url": release_url,
         }
 
@@ -473,22 +479,36 @@ class UpdaterMixin:
             }
 
     def _download_and_stage_update(
-        self, download_url: str, current_version: str
+        self,
+        download_url: str,
+        current_version: str,
+        repo_slug: str = "",
+        sums_url: str = "",
+        asset_name: str = "",
     ) -> tuple[Path, Path]:
         """Download, validate, extract, and normalize permissions for an update ``.zip``.
 
         Security and integrity checks performed before returning ``(staging_dir, plugin_root)``:
-        - Enforces HTTPS URLs and streams in 64 KiB chunks with a hard ceiling of
-          ``UPDATE_MAX_ZIP_BYTES`` and a 1 KiB minimum sanity check.
+        - Enforces trusted GitHub Release HTTPS URLs and streams in 64 KiB chunks with a
+          hard ceiling of ``UPDATE_MAX_ZIP_BYTES`` and a 1 KiB minimum sanity check.
+        - Verifies SHA-256 against the release's ``SHA256SUMS.txt`` when published.
         - Scans every zip member *before* extraction to block zip-slip traversal
-          (absolute paths or ``..`` components) and Unix symlinks (mode ``0o120000``).
+          (absolute paths or ``..`` components), Unix symlinks (mode ``0o120000``),
+          and zip bombs (total uncompressed size cap).
         - Unwraps a single top-level directory if present, verifies required plugin
           entry points (``plugin.json``, ``main.py``, ``package.json``, ``dist/index.js``),
           and normalizes permissions (``0o755`` for dirs/``bin/``/``.AppImage``/``.sh``,
           ``0o644`` otherwise).
         """
-        if not download_url.startswith("https://"):
-            raise ValueError("Invalid update download URL")
+        import hashlib
+
+        expected_prefix = (
+            f"https://github.com/{repo_slug}/releases/download/"
+            if repo_slug
+            else "https://github.com/"
+        )
+        if not download_url.startswith(expected_prefix):
+            raise ValueError("Update download URL is not from the trusted GitHub repository")
 
         staging_dir = self.runtime_dir / "update_staging"
         shutil.rmtree(staging_dir, ignore_errors=True)
@@ -501,6 +521,7 @@ class UpdaterMixin:
         )
         ctx = self._create_ssl_context()
         total_bytes = 0
+        sha256_hasher = hashlib.sha256()
         try:
             with urllib.request.urlopen(req, timeout=UPDATE_DOWNLOAD_TIMEOUT_S, context=ctx) as resp:
                 with open(zip_path, "wb") as out_f:
@@ -511,6 +532,7 @@ class UpdaterMixin:
                         total_bytes += len(chunk)
                         if total_bytes > UPDATE_MAX_ZIP_BYTES:
                             raise ValueError("Downloaded update archive exceeds maximum allowed size")
+                        sha256_hasher.update(chunk)
                         out_f.write(chunk)
         except Exception:
             shutil.rmtree(staging_dir, ignore_errors=True)
@@ -520,18 +542,51 @@ class UpdaterMixin:
             shutil.rmtree(staging_dir, ignore_errors=True)
             raise ValueError("Downloaded update archive is empty or invalid")
 
+        if sums_url and asset_name:
+            if not sums_url.startswith(expected_prefix):
+                shutil.rmtree(staging_dir, ignore_errors=True)
+                raise ValueError("SHA256SUMS URL is not from the trusted GitHub repository")
+            try:
+                sums_req = urllib.request.Request(
+                    sums_url,
+                    headers={"User-Agent": f"HyperLED-Updater/{current_version}"},
+                )
+                with urllib.request.urlopen(sums_req, timeout=20.0, context=ctx) as sresp:
+                    sums_text = sresp.read(65536).decode("utf-8", errors="replace")
+                expected_digest = ""
+                for line in sums_text.splitlines():
+                    parts = line.strip().split()
+                    if len(parts) >= 2 and parts[1].lstrip("*") == asset_name:
+                        expected_digest = parts[0].lower()
+                        break
+                if not expected_digest or len(expected_digest) != 64:
+                    raise ValueError(f"Checksum entry for {asset_name} not found in SHA256SUMS.txt")
+                actual_digest = sha256_hasher.hexdigest().lower()
+                if actual_digest != expected_digest:
+                    raise ValueError(
+                        f"SHA-256 mismatch for {asset_name}: expected {expected_digest[:12]}..., got {actual_digest[:12]}..."
+                    )
+            except Exception:
+                shutil.rmtree(staging_dir, ignore_errors=True)
+                raise
+
         extract_dir = staging_dir / "extracted"
         extract_dir.mkdir(parents=True, exist_ok=True)
+        max_uncompressed_bytes = 512 * 1024 * 1024
         try:
             with zipfile.ZipFile(zip_path, "r") as zf:
+                total_uncompressed = 0
                 for info in zf.infolist():
-                    # Reject zip-slip paths and Unix symlinks (S_IFLNK = 0o120000 in upper 16 bits).
+                    # Reject zip-slip paths, Unix symlinks, and zip bombs.
                     member_path = Path(info.filename)
                     if member_path.is_absolute() or ".." in member_path.parts:
                         raise ValueError(f"Unsafe path in update archive: {info.filename}")
                     mode = (info.external_attr >> 16) & 0o170000
                     if mode == 0o120000:
                         raise ValueError(f"Symlinks are not allowed in update archive: {info.filename}")
+                    total_uncompressed += max(0, int(info.file_size))
+                    if total_uncompressed > max_uncompressed_bytes:
+                        raise ValueError("Update archive exceeds maximum allowed uncompressed size")
                 zf.extractall(extract_dir)
         except Exception:
             shutil.rmtree(staging_dir, ignore_errors=True)
@@ -653,32 +708,32 @@ class UpdaterMixin:
 
         async with self._update_lock:
             current_ver, repo_slug = self._get_plugin_metadata()
-            target_ver = str(self.config.get("available_update_version", "") or "").strip()
-            download_url = str(self.config.get("available_update_url", "") or "").strip()
-
-            if not target_ver or not download_url or not self._is_newer_version(target_ver, current_ver):
-                try:
-                    release = await asyncio.to_thread(
-                        self._fetch_latest_github_release, repo_slug, current_ver
-                    )
-                except Exception as e:
-                    return {
-                        "success": False,
-                        "restarting": False,
-                        "message": f"Failed to fetch release info: {e}",
-                    }
-                target_ver = release["version"]
-                download_url = release["download_url"]
-                if not self._is_newer_version(target_ver, current_ver):
-                    self.config["available_update_version"] = ""
-                    self.config["available_update_url"] = ""
-                    self.config["update_boot_count"] = 0
-                    self._save_config()
-                    return {
-                        "success": False,
-                        "restarting": False,
-                        "message": f"HyperLED v{current_ver} is already up to date",
-                    }
+            # Always fetch authoritative release metadata from GitHub rather than trusting
+            # user-writable settings.json for download URLs.
+            try:
+                release = await asyncio.to_thread(
+                    self._fetch_latest_github_release, repo_slug, current_ver
+                )
+            except Exception as e:
+                return {
+                    "success": False,
+                    "restarting": False,
+                    "message": f"Failed to fetch release info: {e}",
+                }
+            target_ver = release["version"]
+            download_url = release["download_url"]
+            sums_url = str(release.get("sums_url") or "")
+            asset_name = str(release.get("asset_name") or "")
+            if not self._is_newer_version(target_ver, current_ver):
+                self.config["available_update_version"] = ""
+                self.config["available_update_url"] = ""
+                self.config["update_boot_count"] = 0
+                self._save_config()
+                return {
+                    "success": False,
+                    "restarting": False,
+                    "message": f"HyperLED v{current_ver} is already up to date",
+                }
 
             if not download_url:
                 return {
@@ -691,7 +746,12 @@ class UpdaterMixin:
             try:
                 self.host.logger.info(f"[HyperLED] Downloading update v{target_ver} from {download_url}")
                 staging_dir, staged_root = await asyncio.to_thread(
-                    self._download_and_stage_update, download_url, current_ver
+                    self._download_and_stage_update,
+                    download_url,
+                    current_ver,
+                    repo_slug,
+                    sums_url,
+                    asset_name,
                 )
 
                 await asyncio.gather(

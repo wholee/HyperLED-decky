@@ -144,12 +144,14 @@ class WebTrayMixin:
     def _write_local_pin_file(self) -> Path:
         """Mint/refresh a 6-digit local fallback PIN in a ``0o600`` user-owned runtime file."""
         ipc_dir = self._resolve_private_ipc_dir()
-        pin_code = self._web_auth.mint_pairing_pin(ttl_s=365 * 24 * 3600.0)
+        pin_code = self._web_auth.mint_pairing_pin(ttl_s=15 * 60.0)
         pin_path = ipc_dir / "webui-pin.txt"
         tmp = pin_path.with_suffix(".tmp")
         uid, gid, _, _ = self._resolve_user_identity()
         try:
-            tmp.write_text(f"{pin_code}\n", encoding="utf-8")
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.write(f"{pin_code}\n")
             os.chmod(tmp, 0o600)
             if os.geteuid() == 0 and (uid != 0 or gid != 0):
                 try:
@@ -178,6 +180,8 @@ class WebTrayMixin:
             or env_host in ("0.0.0.0", "::")
         )
         bind_host = env_host or ("0.0.0.0" if lan_enabled else "127.0.0.1")
+        if hasattr(self, "settings_dir") and self.settings_dir:
+            self._web_auth.set_persist_path(Path(self.settings_dir) / "paired-sessions.json")
         try:
             self._write_local_pin_file()
         except Exception as e:
@@ -340,6 +344,30 @@ class WebTrayMixin:
             "port": port,
         }
 
+    @staticmethod
+    def _validate_remote_host(host: str) -> str:
+        """Validate ``host`` as a literal IPv4/IPv6 address or RFC 1123 hostname."""
+        import ipaddress
+        import re
+
+        clean = str(host or "").strip()
+        if not clean or len(clean) > 253:
+            raise Exception("Remote host/IP is required")
+        if any(ch in clean for ch in ("/", "@", "?", "#", "\\")) or any(ch.isspace() for ch in clean):
+            raise Exception("Remote host/IP contains invalid characters")
+        bare = clean[1:-1] if clean.startswith("[") and clean.endswith("]") else clean
+        try:
+            ip = ipaddress.ip_address(bare)
+            return f"[{ip}]" if ip.version == 6 else str(ip)
+        except ValueError:
+            pass
+        if not re.match(
+            r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$",
+            clean,
+        ):
+            raise Exception("Remote host/IP must be a valid hostname or IP address")
+        return clean
+
     async def pair_remote_hyperled(
         self,
         host: str,
@@ -349,11 +377,9 @@ class WebTrayMixin:
         """Frontend RPC: pair with a remote HyperLED-core daemon via 6-digit PIN."""
         import urllib.request
 
-        clean_host = str(host or "").strip()
+        clean_host = self._validate_remote_host(host)
         clean_pin = str(pin or "").strip()
         clean_port = int(port or 8095)
-        if not clean_host or any(ch.isspace() for ch in clean_host):
-            raise Exception("Remote host/IP is required")
         if not (1024 <= clean_port <= 65535):
             raise Exception("Remote port must be between 1024 and 65535")
         if len(clean_pin) != 6 or not clean_pin.isdigit():
@@ -380,6 +406,56 @@ class WebTrayMixin:
         self.config["remote_pair_token"] = token
         self._save_config()
         return {"ok": True, "paired": True, "host": clean_host, "port": clean_port}
+
+    async def _forward_profile_to_remote_hyperled(self, profile: dict[str, Any]) -> tuple[bool, str]:
+        """Forward an active profile payload to a paired remote HyperLED-core daemon."""
+        import urllib.request
+
+        raw_host = str(self.config.get("remote_pair_host", "") or "").strip()
+        token = str(self.config.get("remote_pair_token", "") or "").strip()
+        port = int(self.config.get("remote_pair_port", 8095) or 8095)
+        if not raw_host or not token:
+            return False, ""
+        try:
+            clean_host = self._validate_remote_host(raw_host)
+        except Exception as e:
+            return False, str(e)
+
+        url = f"http://{clean_host}:{port}/api/remote/apply_profile"
+        origin = f"http://{clean_host}:{port}"
+        payload = {
+            "app_id": str(profile.get("app_id") or "default"),
+            "name": str(profile.get("name") or profile.get("app_id") or "default"),
+            "enabled": bool(profile.get("enabled", True)),
+            "hdr": bool(profile.get("hdr", False)),
+            "color": profile.get("color") or {},
+            "smoothing": profile.get("smoothing") or {},
+            "blackborderdetector": profile.get("blackborderdetector") or {},
+            "backgroundEffect": profile.get("backgroundEffect") or {},
+        }
+
+        def _send() -> str:
+            req = urllib.request.Request(
+                url,
+                data=json.dumps(payload).encode("utf-8"),
+                headers={
+                    "Content-Type": "application/json",
+                    "Origin": origin,
+                    "Authorization": f"Bearer {token}",
+                },
+            )
+            with urllib.request.urlopen(req, timeout=5.0) as resp:
+                data = json.loads(resp.read().decode("utf-8", errors="replace") or "{}")
+                if not data.get("ok"):
+                    raise RuntimeError(data.get("error") or "Remote profile apply rejected")
+                return str(data.get("message") or "Applied on remote HyperLED")
+
+        try:
+            msg = await asyncio.to_thread(_send)
+            return True, msg
+        except Exception as e:
+            self.host.logger.warning(f"[HyperLED] Remote profile forward to {clean_host}:{port} failed: {e}")
+            return False, str(e)
 
     async def unpair_remote_hyperled(self) -> dict[str, Any]:
         """Frontend RPC: clear saved remote HyperLED pairing credentials."""
@@ -576,6 +652,8 @@ class WebTrayMixin:
 
             # 2. Session auth check & PIN exchange
             if method == "GET" and path == "/api/auth/status":
+                if peer_ip in ("127.0.0.1", "::1", "::ffff:127.0.0.1") and not self._web_auth.get_active_pin():
+                    self._write_local_pin_file()
                 pin_hint = str(self._pin_file_path) if self._pin_file_path else ""
                 await self._send_http_response(
                     writer,
@@ -598,13 +676,30 @@ class WebTrayMixin:
                         writer, "415 Unsupported Media Type", b'{"ok":false,"error":"JSON required"}'
                     )
                     return
-                payload = json.loads(body_bytes.decode("utf-8") or "{}")
+                if self._web_auth.is_pin_rate_limited(peer_ip):
+                    await self._send_http_response(
+                        writer,
+                        "429 Too Many Requests",
+                        b'{"ok":false,"error":"Too many failed PIN attempts; try again in 5 minutes"}',
+                    )
+                    return
+                try:
+                    payload = json.loads(body_bytes.decode("utf-8") or "{}")
+                except (UnicodeDecodeError, json.JSONDecodeError):
+                    await self._send_http_response(
+                        writer, "400 Bad Request", b'{"ok":false,"error":"Invalid JSON body"}'
+                    )
+                    return
                 pin_val = str(payload.get("pin") or "").strip() if isinstance(payload, dict) else ""
-                new_sid = self._web_auth.redeem_pairing_pin(pin_val)
+                new_sid = self._web_auth.redeem_pairing_pin(pin_val, client_ip=peer_ip, persist=True)
                 if not new_sid:
-                    # If PIN expired, rotate PIN file on disk so user can recover
-                    if self._pin_file_path is None or not self._pin_file_path.is_file():
-                        self._write_local_pin_file()
+                    if self._web_auth.is_pin_rate_limited(peer_ip):
+                        await self._send_http_response(
+                            writer,
+                            "429 Too Many Requests",
+                            b'{"ok":false,"error":"Too many failed PIN attempts; try again in 5 minutes"}',
+                        )
+                        return
                     await self._send_http_response(
                         writer,
                         "401 Unauthorized",
@@ -627,6 +722,12 @@ class WebTrayMixin:
                 if not is_authed:
                     await self._send_http_response(
                         writer, "401 Unauthorized", b'{"ok":false,"error":"Unauthorized"}'
+                    )
+                    return
+                ctype = headers.get("content-type", "").lower()
+                if "application/json" not in ctype:
+                    await self._send_http_response(
+                        writer, "415 Unsupported Media Type", b'{"ok":false,"error":"JSON required"}'
                     )
                     return
                 try:
@@ -658,7 +759,6 @@ class WebTrayMixin:
                         "400 Bad Request",
                         json.dumps({"ok": False, "error": str(e)}).encode("utf-8"),
                     )
-                return
                 return
 
             # 3. Authenticated SSE live status stream
@@ -747,7 +847,19 @@ class WebTrayMixin:
                         writer, "401 Unauthorized", b'{"ok":false,"error":"Unauthorized"}'
                     )
                     return
-                payload = json.loads(body_bytes.decode("utf-8") or "{}")
+                ctype = headers.get("content-type", "").lower()
+                if "application/json" not in ctype:
+                    await self._send_http_response(
+                        writer, "415 Unsupported Media Type", b'{"ok":false,"error":"JSON required"}'
+                    )
+                    return
+                try:
+                    payload = json.loads(body_bytes.decode("utf-8") or "{}")
+                except (UnicodeDecodeError, json.JSONDecodeError):
+                    await self._send_http_response(
+                        writer, "400 Bad Request", b'{"ok":false,"error":"Invalid JSON body"}'
+                    )
+                    return
                 res = await self.import_backup_bundle(payload)
                 status_line = "200 OK" if res.get("ok") else "400 Bad Request"
                 await self._send_http_response(
@@ -770,7 +882,13 @@ class WebTrayMixin:
                         writer, "415 Unsupported Media Type", b'{"ok":false,"error":"JSON required"}'
                     )
                     return
-                req_obj = json.loads(body_bytes.decode("utf-8") or "{}")
+                try:
+                    req_obj = json.loads(body_bytes.decode("utf-8") or "{}")
+                except (UnicodeDecodeError, json.JSONDecodeError):
+                    await self._send_http_response(
+                        writer, "400 Bad Request", b'{"ok":false,"error":"Invalid JSON body"}'
+                    )
+                    return
                 if not isinstance(req_obj, dict):
                     await self._send_http_response(
                         writer, "400 Bad Request", b'{"ok":false,"error":"Invalid JSON object"}'
@@ -1534,6 +1652,7 @@ class WebTrayMixin:
         tray_cmd = self._resolve_tray_command(kwargs["env"])
         if not tray_cmd:
             return False
+        proc = None
         try:
             proc = await asyncio.create_subprocess_exec(
                 *tray_cmd,
@@ -1542,6 +1661,18 @@ class WebTrayMixin:
             )
             rc = await asyncio.wait_for(proc.wait(), timeout=2.5)
             return rc == 0
+        except asyncio.TimeoutError:
+            if proc is not None and proc.returncode is None:
+                try:
+                    proc.terminate()
+                    await asyncio.wait_for(proc.wait(), timeout=1.0)
+                except Exception:
+                    try:
+                        proc.kill()
+                        await proc.wait()
+                    except Exception:
+                        pass
+            return False
         except Exception:
             return False
 

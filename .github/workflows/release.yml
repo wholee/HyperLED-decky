@@ -130,8 +130,12 @@ jobs:
             "${PLUGIN_NAME}/py_modules/hyperled/profiles.py"
             "${PLUGIN_NAME}/py_modules/hyperled/runtime.py"
             "${PLUGIN_NAME}/py_modules/hyperled/services/__init__.py"
+            "${PLUGIN_NAME}/py_modules/hyperled/services/bridge_service.py"
             "${PLUGIN_NAME}/py_modules/hyperled/services/diagnostics_service.py"
             "${PLUGIN_NAME}/py_modules/hyperled/services/hardware_service.py"
+            "${PLUGIN_NAME}/py_modules/hyperled/services/profiles_service.py"
+            "${PLUGIN_NAME}/py_modules/hyperled/services/rpc_service.py"
+            "${PLUGIN_NAME}/py_modules/hyperled/services/web_tray_service.py"
             "${PLUGIN_NAME}/py_modules/hyperled/tray_helper.py"
             "${PLUGIN_NAME}/py_modules/hyperled/updater.py"
             "${PLUGIN_NAME}/py_modules/hyperled/web_tray.py"
@@ -141,6 +145,7 @@ jobs:
             "${PLUGIN_NAME}/py_modules/hyperled_core/__init__.py"
             "${PLUGIN_NAME}/py_modules/hyperled_core/led_hardware.py"
             "${PLUGIN_NAME}/py_modules/hyperled_core/led_layout.py"
+            "${PLUGIN_NAME}/py_modules/hyperled_core/qrcode_svg.py"
             "${PLUGIN_NAME}/py_modules/hyperled_core/web_auth.py"
             "${PLUGIN_NAME}/LICENSE"
             "${PLUGIN_NAME}/README.md"
@@ -227,7 +232,11 @@ jobs:
             exit 1
           fi
 
-          ls -lh "${base_zip}" "${root_zip}"
+          (
+            cd out
+            sha256sum "${PLUGIN_NAME}.zip" "${PLUGIN_NAME}-root.zip" > SHA256SUMS.txt
+          )
+          ls -lh "${base_zip}" "${root_zip}" out/SHA256SUMS.txt
 
       - name: Create GitHub Release
         if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.create_draft_release != false && inputs.create_draft_release != 'false')
@@ -236,11 +245,12 @@ jobs:
           tag_name: ${{ env.RELEASE_TAG }}
           name: ${{ env.PLUGIN_NAME }} ${{ env.RELEASE_TAG }}
           target_commitish: ${{ github.sha }}
-          draft: true
+          draft: ${{ github.event_name != 'push' }}
           prerelease: ${{ env.IS_PRERELEASE == 'true' }}
           files: |
             out/${{ env.PLUGIN_NAME }}.zip
             out/${{ env.PLUGIN_NAME }}-root.zip
+            out/SHA256SUMS.txt
           body: |
             ### Highlights
             <!-- Replace or remove this section before publishing -->
@@ -268,11 +278,15 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Notify HyperLED Hub Release Aggregator
-        if: startsWith(github.ref, 'refs/tags/v') && env.HUB_DISPATCH_TOKEN != ''
+        if: startsWith(github.ref, 'refs/tags/v')
         env:
           HUB_DISPATCH_TOKEN: ${{ secrets.HUB_DISPATCH_TOKEN }}
         shell: bash
         run: |
+          if [[ -z "${HUB_DISPATCH_TOKEN}" ]]; then
+            echo "HUB_DISPATCH_TOKEN secret not configured; skipping hub dispatch."
+            exit 0
+          fi
           curl -fsSL -X POST \
             -H "Accept: application/vnd.github+json" \
             -H "Authorization: Bearer ${HUB_DISPATCH_TOKEN}" \

@@ -1653,6 +1653,13 @@ class ProfilesMixin:
             )
 
             if not can_rpc:
+                # If paired with a remote HyperLED daemon, forward profile changes over LAN API.
+                if not is_local and str(self.config.get("remote_pair_token", "") or "").strip():
+                    fwd_ok, fwd_msg = await self._forward_profile_to_remote_hyperled(target)
+                    if fwd_ok:
+                        self._active_applied_profile = target["app_id"]
+                        await self._emit_status_update()
+                        return fwd_msg
                 # Daemon is offline: invalidate runtime caches and pre-stage into SQLite.
                 self._reset_hyperhdr_runtime_state()
                 self._active_applied_profile = target["app_id"]
