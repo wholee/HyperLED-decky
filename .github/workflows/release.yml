@@ -257,17 +257,17 @@ jobs:
             - _Add release highlights here._
 
             ### Release Builds
-            - **`HyperLED.zip`** — Standard unprivileged Decky plugin (Gaming Mode capture; no root required).
-            - **`HyperLED-root.zip`** — Includes **Desktop Mode capture** (zero-copy DRM/KMS on Wayland & X11, no permission prompts) in addition to Gaming Mode capture.
+            - **`HyperLED.zip`** - Standard unprivileged Decky plugin (Gaming Mode capture; no root required).
+            - **`HyperLED-root.zip`** - Includes **Desktop Mode capture** (zero-copy DRM/KMS on Wayland & X11, no permission prompts) in addition to Gaming Mode capture.
 
             > **Why does `HyperLED-root.zip` request root?**
             > Root is used **only** to apply the `cap_sys_admin+ep` capability to `hyperled-bridge` ([`py_modules/hyperled/capabilities.py`](https://github.com/wholee/HyperLED-decky/blob/${{ env.RELEASE_REF }}/py_modules/hyperled/capabilities.py)) so it can read the display framebuffer in Desktop Mode without screen-sharing dialogs. Both HyperHDR and `hyperled-bridge` immediately drop privileges and run as the desktop user.
 
             ### Upstream HyperHDR, Core & Bridge Source & Licenses
             Bundled binaries and shared modules are pinned with SHA-256 verification via [`artifacts.lock.json`](https://github.com/wholee/HyperLED-decky/blob/${{ env.RELEASE_REF }}/artifacts.lock.json):
-            - **Stripped-Down Headless LED Engine (`bin/HyperHDR-custom.AppImage`)** — Built against a portable Debian 12 (`bookworm`, `glibc 2.36`) baseline from upstream [awawa-dev/HyperHDR `v22.0.0.0`](https://github.com/awawa-dev/HyperHDR/tree/v22.0.0.0) in [`wholee/HyperLED-hyperhdr`](https://github.com/wholee/HyperLED-hyperhdr) (WebUI, built-in grabbers, MQTT, CEC, Protobuf, SSDP, and LAN servers removed).
-            - **Native Capture Bridge (`bin/hyperled-bridge`)** — Built against Debian 12 (`bookworm`, `glibc 2.36`) in [`wholee/HyperLED-bridge`](https://github.com/wholee/HyperLED-bridge).
-            - **Shared LED Engine & UI (`hyperled_core`, `@hyperled/ui`)** — Maintained in [`wholee/HyperLED-core`](https://github.com/wholee/HyperLED-core).
+            - **Stripped-Down Headless LED Engine (`bin/HyperHDR-custom.AppImage`)** - Built against a portable Debian 12 (`bookworm`, `glibc 2.36`) baseline from upstream [awawa-dev/HyperHDR `v22.0.0.0`](https://github.com/awawa-dev/HyperHDR/tree/v22.0.0.0) in [`wholee/HyperLED-hyperhdr`](https://github.com/wholee/HyperLED-hyperhdr) (WebUI, built-in grabbers, MQTT, CEC, Protobuf, SSDP, and LAN servers removed).
+            - **Native Capture Bridge (`bin/hyperled-bridge`)** - Built against Debian 12 (`bookworm`, `glibc 2.36`) in [`wholee/HyperLED-bridge`](https://github.com/wholee/HyperLED-bridge).
+            - **Shared LED Engine & UI (`hyperled_core`, `@hyperled/ui`)** - Maintained in [`wholee/HyperLED-core`](https://github.com/wholee/HyperLED-core).
 
             License texts for HyperHDR, upstream third-party components (including GPLv3 `fast-hdr`), and bundled Debian 12 shared libraries are included inside each release zip (`bin/` and `usr/share/licenses/` inside the AppImage).
 

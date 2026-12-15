@@ -14,8 +14,8 @@ Zero-copy ambilight screen capture & custom UI wrapper around a stripped-down he
 
 Download a release zip from [**Releases**](https://github.com/wholee/HyperLED-decky/releases) (or the unified [**HyperLED Releases**](https://github.com/wholee/HyperLED/releases)) and install it via **Decky Loader → Settings → Developer → Install Plugin from ZIP**:
 
-- **`HyperLED.zip`** — Standard unprivileged Decky plugin (zero-copy Gaming Mode capture; no root required).
-- **`HyperLED-root.zip`** — Adds **silent Desktop Mode capture** (zero-copy DRM/KMS on Wayland & X11 with no screen-sharing prompts) by applying `cap_sys_admin+ep` to `bin/hyperled-bridge` while dropping privileges for both HyperHDR and the capture bridge.
+- **`HyperLED.zip`** - Standard unprivileged Decky plugin (zero-copy Gaming Mode capture; no root required).
+- **`HyperLED-root.zip`** - Adds **silent Desktop Mode capture** (zero-copy DRM/KMS on Wayland & X11 with no screen-sharing prompts) by applying `cap_sys_admin+ep` to `bin/hyperled-bridge` while dropping privileges for both HyperHDR and the capture bridge.
 
 ### Updating
 HyperLED includes an in-app updater in **Settings → Check for Updates**, or install a newer `.zip` over the existing plugin. Your `settings.json`, saved profiles, and LED hardware configuration are preserved automatically.
@@ -36,9 +36,9 @@ pnpm run test
 ```
 
 ### Upstream Dependencies (`artifacts.lock.json`)
-- [**`wholee/HyperLED-core`**](https://github.com/wholee/HyperLED-core) — Shared Python controller (`RuntimeHost`, headless HyperHDR RPC, LED layout, Local Web UI) & `@hyperled/ui` React components.
-- [**`wholee/HyperLED-bridge`**](https://github.com/wholee/HyperLED-bridge) — Native C PipeWire/EGL, DRM/KMS, X11, and Wayland portal frame-grabber.
-- [**`wholee/HyperLED-hyperhdr`**](https://github.com/wholee/HyperLED-hyperhdr) — Reproducible, stripped-down 100% headless Debian 12 LED engine derived from upstream HyperHDR `v22.0.0.0` (WebUI, grabbers, MQTT, CEC, Protobuf, SSDP, and systray removed).
+- [**`wholee/HyperLED-core`**](https://github.com/wholee/HyperLED-core) - Shared Python controller (`RuntimeHost`, headless HyperHDR RPC, LED layout, Local Web UI) & `@hyperled/ui` React components.
+- [**`wholee/HyperLED-bridge`**](https://github.com/wholee/HyperLED-bridge) - Native C PipeWire/EGL, DRM/KMS, X11, and Wayland portal frame-grabber.
+- [**`wholee/HyperLED-hyperhdr`**](https://github.com/wholee/HyperLED-hyperhdr) - Reproducible, stripped-down 100% headless Debian 12 LED engine derived from upstream HyperHDR `v22.0.0.0` (WebUI, grabbers, MQTT, CEC, Protobuf, SSDP, and systray removed).
 
 ## License
-MIT License — see [LICENSE](LICENSE) and [LICENSE-HyperHDR](LICENSE-HyperHDR).
+MIT License - see [LICENSE](LICENSE) and [LICENSE-HyperHDR](LICENSE-HyperHDR).
