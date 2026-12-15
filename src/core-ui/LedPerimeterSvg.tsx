@@ -181,7 +181,7 @@ export function LedPerimeterSvg({
           </text>
         </>
       )}
-      {!fullscreen && (hint || onSelectLed) && (
+      {!fullscreen && hint && (
         <text
           x={vbW / 2}
           y={vbH / 2 + 25}
@@ -189,7 +189,7 @@ export function LedPerimeterSvg({
           fill="rgba(255, 213, 79, 0.82)"
           fontSize="11.5"
         >
-          {hint ?? "Tap or click an LED zone to blink"}
+          {hint}
         </text>
       )}
 

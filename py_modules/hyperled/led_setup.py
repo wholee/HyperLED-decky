@@ -788,7 +788,7 @@ class LedSetupMixin:
                     expected_command="componentstate",
                     expected_tan=39,
                 )
-                return True, f"Applied {drv_type.upper()} controller and {len(hyperhdr_leds)}-LED layout live"
+                return True, f"Applied {drv_type.upper()} controller ({len(hyperhdr_leds)} LEDs)"
             finally:
                 sock.close()
 

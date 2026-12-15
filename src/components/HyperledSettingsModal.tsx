@@ -142,6 +142,11 @@ export function HyperledSettingsModal({
   // True while the LED Hardware tab's full-screen LED picker is open. That
   // overlay owns the B button (hold 5s to exit), so the modal must ignore it.
   const ledPickerOpenRef = useRef(false);
+  const [inLedSubpage, setInLedSubpage] = useState(false);
+  const subpageBackRef = useRef<(() => boolean) | null>(null);
+  const registerSubpageBackHandler = useCallback((fn: (() => boolean) | null) => {
+    subpageBackRef.current = fn;
+  }, []);
   const handleLedPickerChange = useCallback((open: boolean) => {
     ledPickerOpenRef.current = open;
   }, []);
@@ -328,6 +333,9 @@ export function HyperledSettingsModal({
     }
     if (colorMatrixPopup) {
       closeColorMatrixPopup();
+      return;
+    }
+    if (subpageBackRef.current?.()) {
       return;
     }
     if (targetMenuStore?.OpenSideMenu) {
@@ -600,7 +608,8 @@ export function HyperledSettingsModal({
           overflow: "hidden",
         }}
       >
-        {/* Sticky Modal Header: Unified Tab Bar & Live Telemetry/Profile Bar */}
+        {/* Sticky Modal Header: Unified Tab Bar & Live Telemetry/Profile Bar (hidden on dedicated 2D LED subpages) */}
+        {!(activeTab === "led-hardware" && inLedSubpage) && (
         <div
           ref={modalHeaderRef}
           style={{
@@ -873,6 +882,7 @@ export function HyperledSettingsModal({
             </div>
           )}
         </div>
+        )}
 
         {/* Scrollable Tab Body */}
         <div
@@ -889,11 +899,12 @@ export function HyperledSettingsModal({
             position: "relative",
             flex: 1,
             minHeight: 0,
+            overflowX: "hidden",
             overflowY: "auto",
             overflowAnchor: "none",
             scrollPaddingTop: "44px",
-            scrollPaddingBottom: "20px",
-            padding: "14px 16px 36px 16px",
+            scrollPaddingBottom: "56px",
+            padding: "14px 16px 64px 16px",
             boxSizing: "border-box",
             pointerEvents: hasSubOverlay ? "none" : "auto",
           }}
@@ -920,6 +931,8 @@ export function HyperledSettingsModal({
             <LedHardwareTabContent
               onHardwareSaved={refreshWebUiInfo}
               onFullscreenPickerChange={handleLedPickerChange}
+              registerBackHandler={registerSubpageBackHandler}
+              onSubpageChange={setInLedSubpage}
             />
           )}
           {activeTab === "settings" && (

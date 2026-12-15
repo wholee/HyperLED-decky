@@ -10,7 +10,7 @@
  * - A: blink the LED under the cursor
  * - X: turn on / off live LEDs
  * - Y: see the entire video as it is being streamed
- * - Hold B for 5 seconds: exit (a quick B press does nothing, so you can't
+ * - Hold B for 2 seconds: exit (a quick B press does nothing, so you can't
  *   drop out by accident)
  * - Touchscreen: tap an LED to blink it; tap "Close" in the corner to exit
  */
@@ -23,7 +23,7 @@ import {
 } from "./primitives";
 import { HyperhdrLedRect, LedLayoutDirection } from "./types";
 
-export const LED_PICKER_EXIT_HOLD_MS = 5000;
+export const LED_PICKER_EXIT_HOLD_MS = 2000;
 
 /** Screen aspect used for spatial navigation (matches the 16:9 diagram). */
 const ASPECT_X = 16;

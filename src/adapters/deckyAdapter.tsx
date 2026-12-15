@@ -108,7 +108,7 @@ function DeckyActionButton({
 
   return (
     <Focusable
-      style={{ flex: "1 1 140px", minWidth: "120px", display: "flex" }}
+      style={{ flex: "1 1 0", minWidth: 0, display: "flex" }}
       onFocusCapture={() => setFocused(true)}
       onBlurCapture={() => setFocused(false)}
     >
@@ -128,7 +128,7 @@ function DeckyActionButton({
           minHeight: "38px",
           height: "auto",
           margin: 0,
-          padding: "8px 14px",
+          padding: "8px 10px",
           fontSize: "13px",
           lineHeight: 1.25,
           fontWeight: focused && !disabled ? 700 : 600,
@@ -547,7 +547,7 @@ function DeckyCaptureSurface({
       onCancelButton={(evt) => consume(evt)}
       onSecondaryButton={onSecondary ? (evt) => consume(evt) : undefined}
       onOptionsButton={onOptions ? (evt) => consume(evt) : undefined}
-      onCancelActionDescription="Hold 5s: Exit"
+      onCancelActionDescription="Hold 2s: Exit"
     >
       <Focusable
         ref={leafRef}
@@ -639,8 +639,8 @@ export const deckyPrimitives: HyperledPrimitives = {
     onChange,
   }: TextInputProps) => (
     <div className="hyperled-transparent-field" style={{ width: "100%" }}>
-      <Field label={label} description={description}>
-        <div style={{ minWidth: "210px", width: "100%" }}>
+      <Field label={label} description={description} childrenLayout="below">
+        <div style={{ minWidth: 0, width: "100%" }}>
           <TextField
             value={value}
             placeholder={placeholder}

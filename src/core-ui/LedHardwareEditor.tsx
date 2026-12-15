@@ -381,6 +381,8 @@ function DefaultNumberStepper({
 export function LedHardwareEditor({
   onHardwareSaved,
   onFullscreenPickerChange,
+  registerBackHandler,
+  onSubpageChange,
 }: {
   onHardwareSaved?: () => void;
   /**
@@ -388,6 +390,16 @@ export function LedHardwareEditor({
    * stop its own B / Cancel handling (e.g. closing the settings modal).
    */
   onFullscreenPickerChange?: (open: boolean) => void;
+  /**
+   * Registers a subpage back handler for the host's controller B / Cancel button.
+   * Returning `true` means the subpage handled back navigation.
+   */
+  registerBackHandler?: (fn: (() => boolean) | null) => void;
+  /**
+   * Notified when entering or leaving a dedicated subpage (2D Perimeter / Advanced)
+   * so the host modal can hide top tabs and telemetry chrome.
+   */
+  onSubpageChange?: (inSubpage: boolean) => void;
 }) {
   const transport = useHyperledTransport();
   const {
@@ -408,7 +420,7 @@ export function LedHardwareEditor({
   const [saving, setSaving] = useState(false);
   const [daemonRunning, setDaemonRunning] = useState(false);
   const [drivers, setDrivers] = useState<LedDriverDescriptor[]>([]);
-  const [deviceCfg, setDeviceCfg] = useState<Record<string, unknown>>({
+  const [deviceCfg, setDeviceCfgRaw] = useState<Record<string, unknown>>({
     type: "wled",
     host: "",
     colorOrder: "rgb",
@@ -431,9 +443,114 @@ export function LedHardwareEditor({
   const [wizardStep, setWizardStep] = useState<"idle" | "red" | "green">("idle");
   const [wizardRedSeen, setWizardRedSeen] = useState<string>("");
 
+  const [activePage, setActivePage] = useState<"hardware" | "layout" | "advanced">("hardware");
+  const [subpageToast, setSubpageToast] = useState<{ text: string; isError: boolean } | null>(null);
+  const subpageToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const advancedDirtyRef = useRef(false);
+  const advancedAutoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const saveAllRef = useRef<() => Promise<void>>(async () => {});
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const [feedback, setFeedback] = useState<ScopedFeedback | null>(null);
   const mountedRef = useRef(true);
   const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const flushAdvancedAutoSave = useCallback(() => {
+    if (advancedAutoSaveTimerRef.current !== null) {
+      clearTimeout(advancedAutoSaveTimerRef.current);
+      advancedAutoSaveTimerRef.current = null;
+    }
+    if (advancedDirtyRef.current) {
+      advancedDirtyRef.current = false;
+      void saveAllRef.current();
+    }
+  }, []);
+
+  const markAdvancedDirty = useCallback(() => {
+    advancedDirtyRef.current = true;
+    if (advancedAutoSaveTimerRef.current !== null) {
+      clearTimeout(advancedAutoSaveTimerRef.current);
+    }
+    advancedAutoSaveTimerRef.current = setTimeout(() => {
+      advancedAutoSaveTimerRef.current = null;
+      if (mountedRef.current && advancedDirtyRef.current) {
+        advancedDirtyRef.current = false;
+        void saveAllRef.current();
+      }
+    }, 2000);
+  }, []);
+
+  const setDeviceCfg = useCallback(
+    (
+      updater:
+        | Record<string, unknown>
+        | ((prev: Record<string, unknown>) => Record<string, unknown>)
+    ) => {
+      setDeviceCfgRaw(updater);
+      markAdvancedDirty();
+    },
+    [markAdvancedDirty]
+  );
+
+  useEffect(() => {
+    return () => {
+      flushAdvancedAutoSave();
+    };
+  }, [flushAdvancedAutoSave]);
+
+  const openPage = useCallback((page: "hardware" | "layout" | "advanced") => {
+    setActivePage((prev) => {
+      if (prev !== "hardware" && page !== prev) {
+        flushAdvancedAutoSave();
+      }
+      return page;
+    });
+    if (page !== "layout") {
+      setLivePreview(false);
+      setLiveVideo(false);
+    }
+    requestAnimationFrame(() => {
+      let el: HTMLElement | null = rootRef.current;
+      while (el) {
+        if (el.scrollTop > 0) {
+          el.scrollTop = 0;
+        }
+        el = el.parentElement;
+      }
+    });
+  }, [flushAdvancedAutoSave]);
+
+  useEffect(() => {
+    onSubpageChange?.(activePage !== "hardware");
+    return () => onSubpageChange?.(false);
+  }, [activePage, onSubpageChange]);
+
+  // Wire controller B / Cancel (Decky) and Escape (Web UI) to step back through subpages
+  useEffect(() => {
+    const handleBack = (): boolean => {
+      if (activePage === "advanced") {
+        openPage("layout");
+        return true;
+      }
+      if (activePage === "layout") {
+        openPage("hardware");
+        return true;
+      }
+      return false;
+    };
+    if (registerBackHandler) {
+      registerBackHandler(activePage === "hardware" ? null : handleBack);
+      return () => registerBackHandler(null);
+    }
+    if (activePage === "hardware") return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        handleBack();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [activePage, openPage, registerBackHandler]);
 
   const clearFeedbackTimer = useCallback(() => {
     if (feedbackTimerRef.current !== null) {
@@ -465,6 +582,19 @@ export function LedHardwareEditor({
       const resolvedTone: TransportNotificationTone = isError
         ? "error"
         : tone ?? "success";
+      // On chromeless subpages (2D Perimeter / Advanced), the host CPU status bar is hidden;
+      // display a discreet non-layout-shifting floating pill instead of pushing content.
+      if (activePage !== "hardware" && transport.notify) {
+        if (subpageToastTimerRef.current !== null) {
+          clearTimeout(subpageToastTimerRef.current);
+        }
+        setSubpageToast({ text, isError });
+        subpageToastTimerRef.current = setTimeout(() => {
+          subpageToastTimerRef.current = null;
+          if (mountedRef.current) setSubpageToast(null);
+        }, Math.min(timeoutMs, 3200));
+        return;
+      }
       if (transport.notify) {
         setFeedback(null);
         transport.notify(text, {
@@ -484,7 +614,7 @@ export function LedHardwareEditor({
         }, timeoutMs);
       }
     },
-    [clearFeedbackTimer, transport]
+    [activePage, clearFeedbackTimer, transport]
   );
 
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -531,7 +661,7 @@ export function LedHardwareEditor({
         setDrivers(state.drivers);
       }
       if (state.device && typeof state.device === "object") {
-        setDeviceCfg(state.device);
+        setDeviceCfgRaw(state.device);
       }
       if (state.layout_params && typeof state.layout_params === "object") {
         setLayout({ ...DEFAULT_LAYOUT, ...state.layout_params });
@@ -595,9 +725,9 @@ export function LedHardwareEditor({
     };
   }, [livePreview, daemonRunning, pickerOpen, transport]);
 
-  // Stream live captured video frames into the full-screen LED picker when Y is toggled on.
+  // Stream live captured video frames into the 2D perimeter or full-screen LED picker when toggled on.
   useEffect(() => {
-    if (!pickerOpen || !liveVideo) {
+    if ((!pickerOpen && activePage !== "layout") || !liveVideo) {
       setLiveVideoSrc(undefined);
       setLiveVideoStatusText("");
       return;
@@ -665,7 +795,7 @@ export function LedHardwareEditor({
       clearInterval(timer);
       void transport.call("stop_live_video_stream").catch(() => {});
     };
-  }, [pickerOpen, liveVideo, transport]);
+  }, [pickerOpen, activePage, liveVideo, transport]);
 
   const previewLeds = useMemo(() => computePreviewLedRects(layout), [layout]);
 
@@ -813,7 +943,7 @@ export function LedHardwareEditor({
       showFeedback(
         "save",
         res?.message ||
-          `Saved ${activeType.toUpperCase()} controller and ${previewLeds.length}-LED layout`,
+          `Saved ${activeType.toUpperCase()} controller (${previewLeds.length} LEDs)`,
         res?.ok === false,
         5000
       );
@@ -839,6 +969,7 @@ export function LedHardwareEditor({
       if (mountedRef.current) setSaving(false);
     }
   };
+  saveAllRef.current = handleSaveAll;
 
   const startRgbWizard = async () => {
     try {
@@ -893,9 +1024,9 @@ export function LedHardwareEditor({
       setWizardStep("idle");
       showFeedback(
         "wizard",
-        `Detected RGB byte order: ${nextOrder.toUpperCase()} — click Save LED Hardware & Layout to persist`,
+        `Detected RGB byte order: ${nextOrder.toUpperCase()} — saving automatically...`,
         false,
-        6000
+        5000
       );
     } catch (err: unknown) {
       if (mountedRef.current) {
@@ -1099,25 +1230,27 @@ export function LedHardwareEditor({
   };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+    <div ref={rootRef} style={{ display: "flex", flexDirection: "column", gap: "6px", paddingBottom: "24px" }}>
       {feedback?.scope === "top" && <Section>{renderFeedbackRow("top")}</Section>}
 
-      <Section>
-        <Row>
-          <Button
-            variant="primary"
-            disabled={saving || previewLeds.length === 0}
-            onClick={() => void handleSaveAll()}
-          >
-            {saving
-              ? "Saving LED Hardware & Layout..."
-              : `Save LED Hardware & ${previewLeds.length}-LED Layout`}
-          </Button>
-        </Row>
-        {renderFeedbackRow("save")}
-      </Section>
+      {activePage === "hardware" ? (
+        <>
+          <Section>
+            <Row>
+              <Button variant="primary" onClick={() => openPage("layout")}>
+                {`Configure 2D LED Strip Perimeter (${previewLeds.length} LEDs) →`}
+              </Button>
+            </Row>
+            <Row>
+              <div style={{ fontSize: "12px", opacity: 0.72, padding: "2px 2px 4px 2px" }}>
+                Current layout: Top {layout.top} · Bottom {layout.bottom} · Left {layout.left} · Right{" "}
+                {layout.right} · {layout.direction.toUpperCase()}
+              </div>
+            </Row>
+            {renderFeedbackRow("save")}
+          </Section>
 
-      <Section title="1. LED Controller Hardware">
+          <Section title="LED Controller Hardware">
         <Row>
           <Dropdown
             label="Controller Type"
@@ -1177,41 +1310,57 @@ export function LedHardwareEditor({
 
         {isNetworkDriver && activeType !== "philipshue" && (
           <>
-            <Row>
-              <TextInput
-                label="Controller Hostname or IP"
-                description="IPv4 address or .local mDNS hostname (e.g. 192.168.1.50 or wled.local)"
-                value={String(deviceCfg.host ?? "")}
-                placeholder="192.168.1.50"
-                onChange={(v) => setDeviceCfg((prev) => ({ ...prev, host: v.trim() }))}
-              />
-            </Row>
-            {("port" in deviceCfg || activeType === "wled" || activeType === "ddp" || activeType === "hyperk" || activeType === "udpraw") && (
+            {("port" in deviceCfg || activeType === "wled" || activeType === "ddp" || activeType === "hyperk" || activeType === "udpraw") ? (
+              <Row>
+                <FocusGroup
+                  direction="row"
+                  className="hyperled-host-port-row"
+                  style={{
+                    display: "flex",
+                    gap: "10px",
+                    width: "100%",
+                    alignItems: "flex-start",
+                  }}
+                >
+                  <div style={{ flex: "2 1 0", minWidth: 0 }}>
+                    <TextInput
+                      label="Hostname or IP"
+                      value={String(deviceCfg.host ?? "")}
+                      placeholder="192.168.1.50 or wled.local"
+                      onChange={(v) => setDeviceCfg((prev) => ({ ...prev, host: v.trim() }))}
+                    />
+                  </div>
+                  <div style={{ flex: "1 1 0", minWidth: 0 }}>
+                    <TextInput
+                      label="Port"
+                      value={String(
+                        deviceCfg.port ??
+                          (activeType === "ddp" || activeType === "hyperk"
+                            ? 4048
+                            : activeType === "udpraw"
+                            ? 5568
+                            : 19446)
+                      )}
+                      placeholder={activeType === "wled" ? "19446" : "4048"}
+                      onChange={(v) => {
+                        const num = Number.parseInt(v, 10);
+                        setDeviceCfg((prev) => ({
+                          ...prev,
+                          port: Number.isFinite(num) && num > 0 ? num : v,
+                        }));
+                      }}
+                    />
+                  </div>
+                </FocusGroup>
+              </Row>
+            ) : (
               <Row>
                 <TextInput
-                  label="Streaming Port"
-                  description={
-                    activeType === "wled"
-                      ? "WLED UDP realtime port (default 19446 or 21324)"
-                      : activeType === "ddp" || activeType === "hyperk"
-                      ? "DDP / Hyperk UDP port (default 4048)"
-                      : "Target UDP/TCP port"
-                  }
-                  value={String(
-                    deviceCfg.port ??
-                      (activeType === "ddp" || activeType === "hyperk"
-                        ? 4048
-                        : activeType === "udpraw"
-                        ? 5568
-                        : 19446)
-                  )}
-                  onChange={(v) => {
-                    const num = Number.parseInt(v, 10);
-                    setDeviceCfg((prev) => ({
-                      ...prev,
-                      port: Number.isFinite(num) && num > 0 ? num : v,
-                    }));
-                  }}
+                  label="Controller Hostname or IP"
+                  description="IPv4 address or .local mDNS hostname (e.g. 192.168.1.50 or wled.local)"
+                  value={String(deviceCfg.host ?? "")}
+                  placeholder="192.168.1.50"
+                  onChange={(v) => setDeviceCfg((prev) => ({ ...prev, host: v.trim() }))}
                 />
               </Row>
             )}
@@ -1438,22 +1587,44 @@ export function LedHardwareEditor({
         )}
         {renderFeedbackRow("wizard")}
       </Section>
+        </>
+      ) : activePage === "layout" ? (
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            gap: "8px",
+            width: "100%",
+            boxSizing: "border-box",
+          }}
+        >
+          {!registerBackHandler && (
+            <div style={{ width: "100%", maxWidth: "660px" }}>
+              <Button onClick={() => openPage("hardware")}>
+                ← Back to LED Hardware
+              </Button>
+            </div>
+          )}
 
-      <Section title="2. 2D LED Strip Perimeter Layout">
-        <Row>
+          {renderFeedbackRow("save")}
+          {renderFeedbackRow("layout")}
+
+          {/* Centered 2D LED Strip Perimeter card */}
           <FocusGroup
             direction="column"
             className="hyperled-layout-split"
             style={{
               width: "100%",
-              padding: "12px 10px 10px 10px",
+              maxWidth: "660px",
+              padding: "10px 10px 8px 10px",
               borderRadius: "10px",
-              backgroundColor: "rgba(0, 0, 0, 0.24)",
+              backgroundColor: "rgba(0, 0, 0, 0.28)",
               border: "1px solid rgba(255, 255, 255, 0.09)",
               display: "flex",
               flexDirection: "column",
               alignItems: "center",
-              gap: "10px",
+              gap: "6px",
               boxSizing: "border-box",
             }}
           >
@@ -1465,7 +1636,10 @@ export function LedHardwareEditor({
               step={1}
               coarseStep={5}
               orientation="horizontal"
-              onChange={(v) => setLayout((prev) => ({ ...prev, top: v }))}
+              onChange={(v) => {
+                markAdvancedDirty();
+                setLayout((prev) => ({ ...prev, top: v }));
+              }}
               onFocusChange={(f) =>
                 setActiveEdge((prev) => (f ? "top" : prev === "top" ? null : prev))
               }
@@ -1489,7 +1663,10 @@ export function LedHardwareEditor({
                 step={1}
                 coarseStep={5}
                 orientation="vertical"
-                onChange={(v) => setLayout((prev) => ({ ...prev, left: v }))}
+                onChange={(v) => {
+                  markAdvancedDirty();
+                  setLayout((prev) => ({ ...prev, left: v }));
+                }}
                 onFocusChange={(f) =>
                   setActiveEdge((prev) => (f ? "left" : prev === "left" ? null : prev))
                 }
@@ -1498,8 +1675,8 @@ export function LedHardwareEditor({
               <div
                 style={{
                   flex: "1 1 220px",
-                  maxWidth: "420px",
-                  minWidth: "180px",
+                  maxWidth: "330px",
+                  minWidth: "160px",
                 }}
               >
                 <LedPerimeterSvg
@@ -1507,10 +1684,9 @@ export function LedHardwareEditor({
                   leds={previewLeds}
                   direction={layout.direction}
                   liveColors={liveColors}
+                  liveVideoSrc={liveVideo ? liveVideoSrc : undefined}
                   selectedIndex={blinkingLedIndex}
                   activeEdge={activeEdge}
-                  hint="Tap or click an LED to blink"
-                  onSelectLed={(idx) => void handleBlinkSingleLed(idx)}
                 />
               </div>
 
@@ -1522,7 +1698,10 @@ export function LedHardwareEditor({
                 step={1}
                 coarseStep={5}
                 orientation="vertical"
-                onChange={(v) => setLayout((prev) => ({ ...prev, right: v }))}
+                onChange={(v) => {
+                  markAdvancedDirty();
+                  setLayout((prev) => ({ ...prev, right: v }));
+                }}
                 onFocusChange={(f) =>
                   setActiveEdge((prev) => (f ? "right" : prev === "right" ? null : prev))
                 }
@@ -1538,140 +1717,202 @@ export function LedHardwareEditor({
               step={1}
               coarseStep={5}
               orientation="horizontal"
-              onChange={(v) => setLayout((prev) => ({ ...prev, bottom: v }))}
+              onChange={(v) => {
+                markAdvancedDirty();
+                setLayout((prev) => ({ ...prev, bottom: v }));
+              }}
               onFocusChange={(f) =>
                 setActiveEdge((prev) => (f ? "bottom" : prev === "bottom" ? null : prev))
               }
             />
-
-            <div
-              style={{
-                fontSize: "11px",
-                color: "rgba(255, 255, 255, 0.56)",
-                textAlign: "center",
-                lineHeight: 1.3,
-              }}
-            >
-              ±1 with buttons · L1 / R1 for ±5 · Select count to type directly
-            </div>
           </FocusGroup>
-        </Row>
 
-        <Row>
+          {/* Single 4-button row: Full-Screen Picker | Live LEDs | Live Video | Blink #1 */}
           <FocusGroup
             direction="row"
             className="hyperled-layout-split"
             style={{
               display: "flex",
-              gap: "8px",
+              gap: "6px",
               width: "100%",
-              flexWrap: "wrap",
+              maxWidth: "660px",
             }}
           >
-            <div ref={pickerTriggerRef} style={{ flex: "1 1 200px", display: "flex" }}>
+            <div ref={pickerTriggerRef} style={{ flex: "1 1 0", minWidth: 0, display: "flex" }}>
               <Button
-                variant="primary"
                 onClick={() => setPickerOpen(true)}
                 disabled={previewLeds.length === 0}
               >
-                Full-Screen LED Picker
+                Full-Screen Picker
               </Button>
             </div>
-            <Button
-              onClick={() => void handleTestDirection()}
-              disabled={!daemonRunning || previewLeds.length === 0}
-            >
-              {testingDirection
-                ? "Stop LED #1 Test"
-                : "Highlight LED #1 & Direction"}
-            </Button>
             <Button
               onClick={handleToggleLivePreview}
               disabled={!daemonRunning}
             >
-              {livePreview ? "Pause Live LED Colors" : "Show Live LED Colors"}
+              {livePreview ? "Pause Live LEDs" : "Show Live LEDs"}
+            </Button>
+            <Button
+              onClick={handlePickerToggleLiveVideo}
+              disabled={!daemonRunning}
+            >
+              {liveVideo ? "Hide Live Video" : "Show Live Video"}
+            </Button>
+            <Button
+              onClick={() => void handleTestDirection()}
+              disabled={!daemonRunning || previewLeds.length === 0}
+            >
+              {testingDirection ? "Stop #1" : "Blink #1"}
             </Button>
           </FocusGroup>
-        </Row>
-        {renderFeedbackRow("layout")}
 
-        <Slider
-          label="Bottom Stand Gap (Skipped Slots)"
-          description="Empty LED slots skipped in the bottom center for your monitor stand"
-          value={layout.gap_count}
-          min={0}
-          max={80}
-          step={1}
-          onChange={(v) => setLayout((prev) => ({ ...prev, gap_count: v }))}
-        />
+          {/* Dedicated Advanced Settings button below */}
+          <div style={{ width: "100%", maxWidth: "660px" }}>
+            <Button onClick={() => openPage("advanced")}>
+              Advanced Layout Settings (Position, Direction, Gap, Depth) →
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div style={{ display: "flex", flexDirection: "column", gap: "6px", width: "100%" }}>
+          <Section>
+            <Row>
+              <Button onClick={() => openPage("layout")}>
+                ← Back to 2D LED Perimeter
+              </Button>
+            </Row>
+            {renderFeedbackRow("save")}
+          </Section>
 
-        <Row>
-          <Dropdown
-            label="First LED (#1) Position"
-            description="Where your controller data wire enters the strip (facing front of screen)"
-            options={START_POSITION_OPTIONS}
-            selectedOption={layout.start_position}
-            onChange={(opt) =>
-              setLayout((prev) => ({
-                ...prev,
-                start_position: opt.data as LedLayoutStartPosition,
-              }))
-            }
-          />
-        </Row>
+          <Section title="Advanced Layout Settings">
+            <Row>
+              <Dropdown
+                label="First LED (#1) Position"
+                description="Where your controller data wire enters the strip (facing front of screen)"
+                options={START_POSITION_OPTIONS}
+                selectedOption={layout.start_position}
+                onChange={(opt) => {
+                  markAdvancedDirty();
+                  setLayout((prev) => ({
+                    ...prev,
+                    start_position: opt.data as LedLayoutStartPosition,
+                  }));
+                }}
+              />
+            </Row>
 
-        <Row>
-          <Dropdown
-            label="Strip Direction (Facing Screen)"
-            options={DIRECTION_OPTIONS}
-            selectedOption={layout.direction}
-            onChange={(opt) =>
-              setLayout((prev) => ({
-                ...prev,
-                direction: opt.data as LedLayoutDirection,
-              }))
-            }
-          />
-        </Row>
+            <Row>
+              <Dropdown
+                label="Strip Direction (Facing Screen)"
+                options={DIRECTION_OPTIONS}
+                selectedOption={layout.direction}
+                onChange={(opt) => {
+                  markAdvancedDirty();
+                  setLayout((prev) => ({
+                    ...prev,
+                    direction: opt.data as LedLayoutDirection,
+                  }));
+                }}
+              />
+            </Row>
 
-        <Slider
-          label="Start Index Fine Offset"
-          description="Shift LED #1 forward or backward along the strip"
-          value={layout.start_offset}
-          min={-50}
-          max={50}
-          step={1}
-          onChange={(v) => setLayout((prev) => ({ ...prev, start_offset: v }))}
-        />
+            <Slider
+              label="Bottom Stand Gap (Skipped Slots)"
+              description="Empty LED slots skipped in the bottom center for your monitor stand"
+              value={layout.gap_count}
+              min={0}
+              max={80}
+              step={1}
+              onChange={(v) => {
+                markAdvancedDirty();
+                setLayout((prev) => ({ ...prev, gap_count: v }));
+              }}
+            />
 
-        <Row>
-          <Toggle
-            label="Include Corner Zones"
-            description="Extend vertical side sampling zones into the screen corners"
-            checked={layout.corner_leds}
-            onChange={(v) => setLayout((prev) => ({ ...prev, corner_leds: v }))}
-          />
-        </Row>
+            <Slider
+              label="Start Index Fine Offset"
+              description="Shift LED #1 forward or backward along the strip"
+              value={layout.start_offset}
+              min={-50}
+              max={50}
+              step={1}
+              onChange={(v) => {
+                markAdvancedDirty();
+                setLayout((prev) => ({ ...prev, start_offset: v }));
+              }}
+            />
 
-        <Slider
-          label="Horizontal Sampling Depth"
-          value={layout.h_depth_pct}
-          min={2}
-          max={30}
-          step={1}
-          valueSuffix="%"
-          onChange={(v) => setLayout((prev) => ({ ...prev, h_depth_pct: v }))}
-        />
-        <Slider
-          label="Vertical Sampling Depth"
-          value={layout.v_depth_pct}
-          min={2}
-          max={30}
-          step={1}
-          valueSuffix="%"
-          onChange={(v) => setLayout((prev) => ({ ...prev, v_depth_pct: v }))}
-        />
-      </Section>
+            <Row>
+              <Toggle
+                label="Include Corner Zones"
+                description="Extend vertical side sampling zones into the screen corners"
+                checked={layout.corner_leds}
+                onChange={(v) => {
+                  markAdvancedDirty();
+                  setLayout((prev) => ({ ...prev, corner_leds: v }));
+                }}
+              />
+            </Row>
+
+            <Slider
+              label="Horizontal Sampling Depth"
+              value={layout.h_depth_pct}
+              min={2}
+              max={30}
+              step={1}
+              valueSuffix="%"
+              onChange={(v) => {
+                markAdvancedDirty();
+                setLayout((prev) => ({ ...prev, h_depth_pct: v }));
+              }}
+            />
+            <Slider
+              label="Vertical Sampling Depth"
+              value={layout.v_depth_pct}
+              min={2}
+              max={30}
+              step={1}
+              valueSuffix="%"
+              onChange={(v) => {
+                markAdvancedDirty();
+                setLayout((prev) => ({ ...prev, v_depth_pct: v }));
+              }}
+            />
+          </Section>
+        </div>
+      )}
+
+      {subpageToast && activePage !== "hardware" && (
+        <div
+          style={{
+            position: "fixed",
+            bottom: "24px",
+            left: "50%",
+            transform: "translateX(-50%)",
+            zIndex: 1200,
+            pointerEvents: "none",
+            padding: "6px 14px",
+            borderRadius: "999px",
+            fontSize: "12px",
+            fontWeight: 600,
+            lineHeight: 1.3,
+            whiteSpace: "nowrap",
+            maxWidth: "80vw",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            backgroundColor: subpageToast.isError
+              ? "rgba(60, 18, 18, 0.94)"
+              : "rgba(18, 34, 24, 0.94)",
+            border: subpageToast.isError
+              ? "1px solid rgba(244, 67, 54, 0.55)"
+              : "1px solid rgba(102, 187, 106, 0.45)",
+            color: subpageToast.isError ? "#ff8a80" : "#a5d6a7",
+            boxShadow: "0 4px 16px rgba(0, 0, 0, 0.45)",
+          }}
+        >
+          {subpageToast.text}
+        </div>
+      )}
 
       {pickerOpen && (
         <LedPickerOverlay
