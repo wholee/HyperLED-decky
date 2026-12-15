@@ -1,6 +1,6 @@
 # HyperLED for Decky Loader
 
-Zero-copy ambilight screen capture & headless HyperHDR LED control plugin for **Decky Loader** on SteamOS / Gamescope (Steam Deck, Steam Machine, and SteamOS-compatible Linux gaming devices).
+Zero-copy ambilight screen capture & custom UI wrapper around a stripped-down headless HyperHDR engine for **Decky Loader** on SteamOS / Gamescope (Steam Deck, Steam Machine, and SteamOS-compatible Linux gaming devices).
 
 > **Full Documentation, Screenshots, LED Setup Guide, FAQ & Other Platforms:**
 > See the [**HyperLED Master Docs & Hub (`wholee/HyperLED`)**](https://github.com/wholee/HyperLED).
@@ -38,7 +38,7 @@ pnpm run test
 ### Upstream Dependencies (`artifacts.lock.json`)
 - [**`wholee/HyperLED-core`**](https://github.com/wholee/HyperLED-core) — Shared Python controller (`RuntimeHost`, headless HyperHDR RPC, LED layout, Local Web UI) & `@hyperled/ui` React components.
 - [**`wholee/HyperLED-bridge`**](https://github.com/wholee/HyperLED-bridge) — Native C PipeWire/EGL, DRM/KMS, X11, and Wayland portal frame-grabber.
-- [**`wholee/HyperLED-hyperhdr`**](https://github.com/wholee/HyperLED-hyperhdr) — Reproducible 100% headless Debian 12 build of upstream HyperHDR `v22.0.0.0`.
+- [**`wholee/HyperLED-hyperhdr`**](https://github.com/wholee/HyperLED-hyperhdr) — Reproducible, stripped-down 100% headless Debian 12 LED engine derived from upstream HyperHDR `v22.0.0.0` (WebUI, grabbers, MQTT, CEC, Protobuf, SSDP, and systray removed).
 
 ## License
 MIT License — see [LICENSE](LICENSE) and [LICENSE-HyperHDR](LICENSE-HyperHDR).
